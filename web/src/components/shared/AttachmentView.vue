@@ -10,6 +10,8 @@ import { ScanStatus, type AttachmentDto } from '@/types'
 import ImageLightbox from './ImageLightbox.vue'
 import VoicePlayer from './VoicePlayer.vue'
 import VideoCard from './VideoCard.vue'
+import AudioFilePlayer from './AudioFilePlayer.vue'
+import { isVoiceNote } from '@/utils/attachmentType'
 
 const props = defineProps<{
   attachment: AttachmentDto
@@ -26,6 +28,8 @@ const lightboxOpen = ref(false)
 const isImage = props.attachment.contentType.startsWith('image/')
 // M6b: sesli mesaj (ve yüklenen ses dosyası) → oynatıcı, dosya kartı değil
 const isAudio = props.attachment.contentType.startsWith('audio/')
+// Sesli mesaj dalga formlu oynatıcıda, yüklenen ses dosyası (müzik vb.) kulaklıklı kartta
+const isVoice = isVoiceNote(props.attachment)
 // M6c: video → küçük resim kartı
 const isVideo = props.attachment.contentType.startsWith('video/')
 const isPdf = props.attachment.contentType === 'application/pdf'
@@ -186,7 +190,10 @@ function formatBytes(bytes: number): string {
 
   <!-- SES: CLEAN → oynatıcı; değilse görselle aynı durum kutusu -->
   <template v-else-if="isAudio">
-    <VoicePlayer v-if="attachment.scanStatus === ScanStatus.CLEAN" :attachment="attachment" />
+    <template v-if="attachment.scanStatus === ScanStatus.CLEAN">
+      <VoicePlayer v-if="isVoice" :attachment="attachment" />
+      <AudioFilePlayer v-else :attachment="attachment" />
+    </template>
     <div
       v-else
       class="flex items-center gap-2 mt-1.5 px-3 py-2 rounded-[var(--kv-radius-sm)] text-[13px]"

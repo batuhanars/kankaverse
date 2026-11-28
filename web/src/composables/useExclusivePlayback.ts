@@ -9,6 +9,7 @@
  */
 import { ref, watch, onBeforeUnmount, type Ref } from 'vue'
 import { ScanStatus, type MessageDto } from '@/types'
+import { isVoiceNote } from '@/utils/attachmentType'
 
 const currentId = ref<string | null>(null)
 const autoplayId = ref<string | null>(null)
@@ -73,7 +74,8 @@ export function useAudioQueue(
       if (!cid) return
       const ids = list.flatMap((m) =>
         (m.attachments ?? [])
-          .filter((a) => a.contentType.startsWith('audio/') && a.scanStatus === ScanStatus.CLEAN)
+          // Yalnız sesli mesajlar sıraya girer: bir müzik dosyası bitince sıradakine geçilmez.
+          .filter((a) => isVoiceNote(a) && a.scanStatus === ScanStatus.CLEAN)
           .map((a) => a.id),
       )
       setQueue(cid, ids)

@@ -22,8 +22,10 @@ import { clipboardHasImage, readClipboardImage } from './clipboardImage';
 import { sheetBottomPadding } from '../home/sheetInsets';
 import { formatClock } from '@/utils/formatClock';
 import { MAX_VIDEO_MS } from '@/utils/videoPrepare';
+import { getVideoMetaData } from 'react-native-compressor';
 import {
   ALLOWED_ATTACHMENT_TYPES,
+  isVideoFile,
   MAX_ATTACHMENTS_PER_MESSAGE,
   type DraftAttachment,
 } from '@/utils/attachmentUpload';
@@ -222,14 +224,32 @@ export function AttachmentSheet({ visible, onClose, existingCount, existingVideo
       // seçilemiyordu (sahibin "md gönderemiyoruz" bulgusu). Bu bir GEVŞETME DEĞİL: seçilen dosya
       // yine `resolveContentType`ten geçiyor, tanınmayan uzantı `UNSUPPORTED_TYPE` ile reddediliyor
       // ve otorite zaten sunucuda. Görünmeyen dosya yerine açık ret, kullanıcıya daha dürüst.
-      type: [...ALLOWED_ATTACHMENT_TYPES, 'text/*'],
+      // `audio/*` ve `video/*` de aynı gerekçeyle geniş: ses dosyaları cihaza göre `audio/x-m4a` gibi
+      // listede olmayan adlarla kayıtlı, Dosyalar'daki ses ve videolar soluk kalıp seçilemiyordu.
+      // Video sıkıştırma hattına gider (galeriyle aynı); desteklenmeyen ses (wav/ogg) açıkça reddedilir.
+      type: [...ALLOWED_ATTACHMENT_TYPES, 'text/*', 'audio/*', 'video/*'],
       multiple: true,
       copyToCacheDirectory: true,
     });
     if (result.canceled || !result.assets?.length) return;
-    await confirmFiles(
-      result.assets.map((a) => ({ uri: a.uri, filename: a.name, contentType: a.mimeType, size: a.size })),
+    const files = await Promise.all(
+      result.assets.map(async (a): Promise<PickedFile> => {
+        if (!isVideoFile(a.name, a.mimeType)) {
+          return { uri: a.uri, filename: a.name, contentType: a.mimeType, size: a.size };
+        }
+        // Belge seçicisi süre vermiyor: 60 sn sınırı için dosyadan okunur (okunamazsa sunucu ve boyut sınırı kalır).
+        const meta = await getVideoMetaData(a.uri).catch(() => null);
+        return {
+          uri: a.uri,
+          isVideo: true,
+          size: a.size,
+          durationMs: meta?.duration ? meta.duration * 1000 : null,
+          width: meta?.width ?? null,
+          height: meta?.height ?? null,
+        };
+      }),
     );
+    await confirmFiles(files);
   }
 
   /** C80: panodaki görsel (ekran görüntüsü vb.) aynı huniden geçer: sayı, tür ve boyut süzgeci tek yerde. */

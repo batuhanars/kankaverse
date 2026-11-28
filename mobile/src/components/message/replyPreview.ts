@@ -3,29 +3,33 @@ import type { ComponentProps } from 'react';
 import type { Ionicons } from '@expo/vector-icons';
 import { attachmentsApi } from '@/api/attachments';
 import { ScanStatus, type ReplyAttachmentDto } from '@/api/messages';
+import { isVoiceNote } from '@/utils/attachmentUpload';
 import { t } from '@/i18n';
 
 // Yanıt alıntısı (baloncuk), yanıt şeridi (mesaj kutusu) ve iletme önizlemesi aynı ek özetini çiziyor:
 // türe göre simge + etiket, görsel/videoda küçük resim. Web karşılığı: ReplyQuote.vue + useAttachmentThumb.
 
-type Kind = 'image' | 'video' | 'audio' | 'file';
+type Kind = 'image' | 'video' | 'audio' | 'audioFile' | 'file';
 
 const KIND_ICON: Record<Kind, ComponentProps<typeof Ionicons>['name']> = {
   image: 'image-outline',
   video: 'videocam-outline',
   audio: 'mic-outline',
+  audioFile: 'headset-outline',
   file: 'document-outline',
 };
 
-function kindOf(contentType: string): Kind {
-  if (contentType.startsWith('image/')) return 'image';
-  if (contentType.startsWith('video/')) return 'video';
-  if (contentType.startsWith('audio/')) return 'audio';
+// Ses: sesli mesaj "Sesli mesaj" yazar; yüklenen ses dosyası (müzik vb.) adıyla ve kulaklıkla görünür.
+function kindOf(att: ReplyAttachmentDto): Kind {
+  const type = att.contentType;
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return isVoiceNote(att) ? 'audio' : 'audioFile';
   return 'file';
 }
 
 export function attachmentIcon(att: ReplyAttachmentDto) {
-  return KIND_ICON[kindOf(att.contentType)];
+  return KIND_ICON[kindOf(att)];
 }
 
 /**
@@ -35,8 +39,8 @@ export function attachmentIcon(att: ReplyAttachmentDto) {
 export function replyBody(text: string, att: ReplyAttachmentDto | null | undefined): string {
   const trimmed = text.trim();
   if (att && (!trimmed || trimmed === '[dosya]')) {
-    const kind = kindOf(att.contentType);
-    return kind === 'file' ? att.filename : t(`reply.kind.${kind}`);
+    const kind = kindOf(att);
+    return kind === 'file' || kind === 'audioFile' ? att.filename : t(`reply.kind.${kind}`);
   }
   return trimmed;
 }

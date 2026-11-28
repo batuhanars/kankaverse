@@ -49,6 +49,7 @@ import { useMessagesStore } from '@/stores/messages';
 import { useE2eeStore } from '@/stores/e2ee';
 import { useVoicePlaybackStore } from '@/stores/voicePlayback';
 import { ScanStatus } from '@/api/messages';
+import { isVoiceNote } from '@/utils/attachmentUpload';
 import { useAuthStore } from '@/stores/auth';
 import { joinChannel, leaveChannel, setActiveChannel } from '@/realtime/socket';
 import { t } from '@/i18n';
@@ -416,7 +417,8 @@ export function MessageScreen({
   useEffect(() => {
     const ids = items.flatMap((it) =>
       (it.message.attachments ?? [])
-        .filter((a) => a.contentType.startsWith('audio/') && a.scanStatus === ScanStatus.CLEAN)
+        // Yalnız sesli mesajlar sıraya girer: bir müzik dosyası bitince sıradakine geçilmez.
+        .filter((a) => isVoiceNote(a) && a.scanStatus === ScanStatus.CLEAN)
         .map((a) => a.id),
     );
     useVoicePlaybackStore.getState().setQueue(ids);

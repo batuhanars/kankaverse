@@ -32,6 +32,10 @@ const ALLOWED = new Set([
   'application/x-7z-compressed',
   'video/mp4',
   'video/webm',
+  // Ses dosyası (müzik, kayıt). Sunucu bu üçünü kabul ediyor; wav/ogg/aac sunucuda yok.
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/webm',
 ])
 
 /** Uzantı → kanonik tür. log/yml/yaml/ini düz metin, ayrı bir türe ihtiyaçları yok. */
@@ -55,6 +59,24 @@ const BY_EXTENSION: Record<string, string> = {
   '7z': 'application/x-7z-compressed',
   mp4: 'video/mp4',
   webm: 'video/webm',
+  // Windows `.m4a`'yı `audio/x-m4a` bildiriyor, allowlist'te değil: uzantıdan kanonik ada düşer.
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  weba: 'audio/webm',
+}
+
+/**
+ * Sesli mesaj mı, yüklenen ses dosyası mı? Sesli mesajı yalnız mobil kaydediyor: dalga formu taşır ve
+ * adı `sesli-mesaj-` ile başlar (dalgasız ilk M6b kayıtları için ad). Gerisi müzik/kayıt dosyasıdır.
+ */
+export function isVoiceNote(a: {
+  contentType: string
+  filename: string
+  waveform?: string | null
+}): boolean {
+  return (
+    a.contentType.startsWith('audio/') && (!!a.waveform || a.filename.startsWith('sesli-mesaj-'))
+  )
 }
 
 /** Dosya seçicide gösterilecek `accept` değeri: türler + uzantılar (boş `File.type` yüzünden ikisi de). */

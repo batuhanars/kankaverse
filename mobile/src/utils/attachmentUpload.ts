@@ -20,9 +20,14 @@ import { attachmentsApi } from '@/api/attachments';
 /**
  * 🔴 Sunucunun allowlist'i ile BİREBİR (`attachments.service.ts` `ALLOWED_CONTENT_TYPES`).
  * İstemci aynı listeyi erken söyler; **otorite sunucudur** ve bu liste ondan GEVŞETİLEMEZ.
- * Video burada YOK — sunucu `video/*` kabul etmiyor (web `accept` özniteliği de aynı listede).
+ * Video burada YOK: video her yoldan sıkıştırma hattına girer ve çıktısı hep `video/mp4`
+ * (`attachmentDraft.ts`), bu listeden geçmez. Belge seçicisi videoyu `video/*` ile ayrıca gösterir.
  */
 export const ALLOWED_ATTACHMENT_TYPES = [
+  // Ses dosyası (müzik, kayıt). Sunucu bu üçünü kabul ediyor; wav/ogg/aac sunucuda yok.
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/webm',
   'image/png',
   'image/jpeg',
   'image/gif',
@@ -104,7 +109,28 @@ const EXTENSION_TYPES: Record<string, string> = {
   zip: 'application/zip',
   rar: 'application/vnd.rar',
   '7z': 'application/x-7z-compressed',
+  // Ses. Android `.m4a`'yı çoğu zaman `audio/x-m4a` bildiriyor, allowlist'te değil: uzantıdan düşer.
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  weba: 'audio/webm',
 };
+
+/** Belge seçicisinden gelen dosya video mu (tür ya da uzantı)? Video sıkıştırma hattına gider. */
+const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'm4v', 'webm', 'mkv', '3gp']);
+export function isVideoFile(filename: string, reported?: string | null): boolean {
+  if (reported?.startsWith('video/')) return true;
+  const ext = filename.includes('.') ? filename.split('.').pop()!.toLowerCase() : '';
+  return VIDEO_EXTENSIONS.has(ext);
+}
+
+/**
+ * Sesli mesaj mı, yüklenen ses dosyası mı? Sesli mesaj dalga formu taşır ve adı `sesli-mesaj-` ile
+ * başlar (`useVoiceRecorder`; dalgasız ilk M6b kayıtları için ad). Gerisi müzik/kayıt dosyasıdır.
+ * Web'de aynı kural `web/src/utils/attachmentType.ts` içinde; biri değişirse ikisi birlikte değişir.
+ */
+export function isVoiceNote(a: { contentType: string; filename: string; waveform?: string | null }): boolean {
+  return a.contentType.startsWith('audio/') && (!!a.waveform || a.filename.startsWith('sesli-mesaj-'));
+}
 
 /**
  * Dosya adının uzantısından içerik türü çıkarır.

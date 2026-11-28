@@ -6,6 +6,8 @@ import { ImageViewer } from './ImageViewer';
 import { MediaPressable } from './message/MediaPressable';
 import { VoicePlayer } from './message/VoicePlayer';
 import { VideoCard } from './message/VideoCard';
+import { AudioFilePlayer } from './message/AudioFilePlayer';
+import { isVoiceNote } from '@/utils/attachmentUpload';
 import { attachmentsApi } from '@/api/attachments';
 import { extractErrorMessage } from '@/api/errors';
 import { ScanStatus, type AttachmentDto } from '@/api/messages';
@@ -263,7 +265,12 @@ export function AttachmentView({
   // M6b §2 — ses eki oynatıcı olarak çizilir (dosya kutusu olarak DEĞİL). CLEAN değilse oynatıcı
   // çizilmez, aşağıdaki rozet kendi sebebini ("İşleniyor…" / "Bu içerik kaldırıldı.") yazar.
   if (attachment.contentType.startsWith('audio/') && isClean) {
-    return <VoicePlayer attachment={attachment} isMine={isMine} doubleTap={doubleTap} />;
+    // Sesli mesaj dalga formlu oynatıcıda; yüklenen ses dosyası (müzik vb.) kulaklıklı kartta.
+    return isVoiceNote(attachment) ? (
+      <VoicePlayer attachment={attachment} isMine={isMine} doubleTap={doubleTap} />
+    ) : (
+      <AudioFilePlayer attachment={attachment} isMine={isMine} doubleTap={doubleTap} />
+    );
   }
 
   // M6c §2 — video küçük resim kartı olarak çizilir; CLEAN değilse aşağıdaki rozet sebebini yazar.

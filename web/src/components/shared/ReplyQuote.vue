@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAttachmentThumb } from '@/composables/useAttachmentThumb'
 import type { ReplyAttachmentDto } from '@/types'
+import { isVoiceNote } from '@/utils/attachmentType'
 
 const props = withDefaults(
   defineProps<{
@@ -28,21 +29,24 @@ const { t } = useI18n()
 
 const thumb = useAttachmentThumb(() => props.attachment)
 
-const kind = computed<'image' | 'video' | 'audio' | 'file' | null>(() => {
-  const type = props.attachment?.contentType
-  if (!type) return null
-  if (type.startsWith('image/')) return 'image'
-  if (type.startsWith('video/')) return 'video'
-  if (type.startsWith('audio/')) return 'audio'
+// Ses: sesli mesaj "Sesli mesaj" yazar; yüklenen ses dosyası (müzik vb.) adıyla ve kulaklıkla görünür.
+const kind = computed<'image' | 'video' | 'audio' | 'audioFile' | 'file' | null>(() => {
+  const att = props.attachment
+  if (!att?.contentType) return null
+  if (att.contentType.startsWith('image/')) return 'image'
+  if (att.contentType.startsWith('video/')) return 'video'
+  if (att.contentType.startsWith('audio/')) return isVoiceNote(att) ? 'audio' : 'audioFile'
   return 'file'
 })
 
-const KIND_ICON = { image: '📷', video: '🎬', audio: '🎤', file: '📄' } as const
+const KIND_ICON = { image: '📷', video: '🎬', audio: '🎤', audioFile: '🎧', file: '📄' } as const
 
 const body = computed(() => {
   const text = props.text.trim()
   if (kind.value && (!text || text === '[dosya]')) {
-    return kind.value === 'file' ? props.attachment!.filename : t(`reply.kind.${kind.value}`)
+    return kind.value === 'file' || kind.value === 'audioFile'
+      ? props.attachment!.filename
+      : t(`reply.kind.${kind.value}`)
   }
   return text
 })
