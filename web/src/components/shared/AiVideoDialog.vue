@@ -280,6 +280,20 @@ async function onPickTarget(channelId: string) {
             @remove="refs.remove"
           />
 
+          <!-- 2026-11-28 (H3 Flex): eklenen sesin hemen altında (mobille aynı yer). Yalnız ses verilemez;
+               ses eklenince kullanıcı hakkını beyan eder. -->
+          <p v-if="form.needsVisual.value" class="w-full text-[13px]" style="color: var(--kv-text-secondary);">
+            {{ t('aiVideo.needsVisual') }}
+          </p>
+          <label
+            v-if="ai.needsVoiceConsent.value"
+            class="w-full flex items-start gap-2 text-[13px] cursor-pointer"
+            style="color: var(--kv-text-primary);"
+          >
+            <input v-model="ai.voiceConsent.value" type="checkbox" class="mt-0.5 shrink-0" />
+            <span class="min-w-0">{{ t('aiVideo.voiceConsent') }}</span>
+          </label>
+
           <div class="w-full">
             <label class="block text-[13px] font-medium mb-1" style="color: var(--kv-text-secondary);" for="ai-video-prompt">
               {{ t('aiVideo.promptLabel') }}
@@ -292,19 +306,6 @@ async function onPickTarget(channelId: string) {
             />
           </div>
         </AiVideoOptions>
-
-        <!-- 2026-11-28 (H3 Flex): yalnız ses verilemez; ses eklenince kullanıcı hakkını beyan eder. -->
-        <p v-if="form.needsVisual.value" class="text-[13px]" style="color: var(--kv-text-secondary);">
-          {{ t('aiVideo.needsVisual') }}
-        </p>
-        <label
-          v-if="ai.needsVoiceConsent.value"
-          class="flex items-start gap-2 text-[13px] cursor-pointer"
-          style="color: var(--kv-text-primary);"
-        >
-          <input v-model="ai.voiceConsent.value" type="checkbox" class="mt-0.5 shrink-0" />
-          <span class="min-w-0">{{ t('aiVideo.voiceConsent') }}</span>
-        </label>
 
         <AiVideoCostBar
           :duration-s="form.durationS.value"
