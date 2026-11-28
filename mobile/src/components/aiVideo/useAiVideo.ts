@@ -45,6 +45,15 @@ export function useAiVideo() {
   const kinds = refs.items.map((i) => i.kind);
   const form = useAiVideoForm(kinds, locked);
   refsOption.current = refsLimitsOf(form.current);
+  /**
+   * 2026-11-28: ses eklenince "bu sesi kullanma hakkım var" onayı (H3 Flex). Beyanı kullanıcı verir;
+   * sunucu onaysız isteği reddeder ve onay anını satıra yazar. Ses kalkınca ya da model değişince sıfırlanır.
+   */
+  const [voiceConsent, setVoiceConsent] = useState(false);
+  const needsVoiceConsent = !!form.current?.references?.voiceConsent && kinds.includes('audio');
+  useEffect(() => {
+    if (!needsVoiceConsent) setVoiceConsent(false);
+  }, [needsVoiceConsent]);
   const jobRef = useRef<AiVideoDto | null>(null);
   const alive = useRef(true);
 
@@ -127,7 +136,10 @@ export function useAiVideo() {
         form.mode === 'image'
           ? { inputKey: refs.items[0].key }
           : form.mode === 'reference'
-            ? { references: refs.items.map((i) => ({ kind: i.kind, key: i.key! })) }
+            ? {
+                references: refs.items.map((i) => ({ kind: i.kind, key: i.key! })),
+                voiceConsent: needsVoiceConsent && voiceConsent,
+              }
             : {};
       const sel = {
         model: form.model,
@@ -203,6 +215,9 @@ export function useAiVideo() {
     refs,
     removeRef,
     form,
+    voiceConsent,
+    setVoiceConsent,
+    needsVoiceConsent,
     job,
     recent,
     busy,

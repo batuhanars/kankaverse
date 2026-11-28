@@ -410,6 +410,61 @@ describe('AiVideoService.estimate referans kipi (C42)', () => {
   });
 });
 
+describe('2026-11-28 H3 Flex ses beyani', () => {
+  const h3Dto = (over: Record<string, unknown> = {}) => ({
+    model: 'pika-h3-flex',
+    resolution: '480p',
+    durationS: 5,
+    prompt: 'x',
+    references: [
+      { kind: 'image', key: key(0, 'png') },
+      { kind: 'audio', key: key(1, 'mp3') },
+    ],
+    ...over,
+  });
+
+  it('beyan yoksa 400, satir acilmaz, saglayiciya gidilmez', async () => {
+    const s = setup(['pika-h3-flex']);
+    await expect(s.service.create('u1', h3Dto())).rejects.toMatchObject({
+      response: { error: 'AI_VIDEO_VOICE_CONSENT_REQUIRED' },
+    });
+    expect(s.prisma.aiVideoGeneration.create).not.toHaveBeenCalled();
+    expect(s.pika.quote).not.toHaveBeenCalled();
+  });
+
+  it('beyanla: satira an yazilir, teklif ve gonderim govdesinde alan var', async () => {
+    probeDurations(5);
+    const s = setup(['pika-h3-flex']);
+    await s.service.create('u1', h3Dto({ voiceConsent: true }));
+    expect(s.prisma.aiVideoGeneration.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ voiceConsentAt: expect.any(Date) }),
+    });
+    expect(s.pika.quote.mock.calls[0][1]).toMatchObject({ voice_consent_attested: true });
+    expect(s.pika.submit.mock.calls[0][1]).toMatchObject({ voice_consent_attested: true });
+  });
+
+  it('sessiz referansta beyan istenmez, alan gitmez', async () => {
+    const s = setup(['pika-h3-flex']);
+    await s.service.create('u1', h3Dto({ references: [{ kind: 'image', key: key(0, 'png') }] }));
+    expect(s.prisma.aiVideoGeneration.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ voiceConsentAt: null }),
+    });
+    expect(s.pika.submit.mock.calls[0][1]).not.toHaveProperty('voice_consent_attested');
+  });
+
+  it('teklif (estimate) beyansiz da fiyat alir: yer tutucuyla alan gider', async () => {
+    const s = setup(['pika-h3-flex']);
+    await s.service.estimate({
+      model: 'pika-h3-flex',
+      resolution: '480p',
+      durationS: 5,
+      withImage: false,
+      referenceKinds: ['image', 'audio'],
+    });
+    expect(s.pika.quote.mock.calls[0][1]).toMatchObject({ voice_consent_attested: true });
+  });
+});
+
 describe('GET /ai-video/options references (C42 §1.7)', () => {
   it('Wan: sinirlar ve kabul edilen turler; Pika: null', async () => {
     const s = setup();
@@ -424,6 +479,8 @@ describe('GET /ai-video/options references (C42 §1.7)', () => {
       minS: 0,
       durations: null,
       aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+      requiresVisual: false,
+      voiceConsent: false,
       inputTypes: {
         image: ['image/png', 'image/jpeg', 'image/webp'],
         video: ['video/mp4', 'video/quicktime', 'video/webm'],

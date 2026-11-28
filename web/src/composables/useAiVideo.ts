@@ -1,4 +1,4 @@
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { aiVideoApi, type AiVideoDto } from '@/api/aiVideo'
 import { authApi } from '@/api/auth'
@@ -23,6 +23,7 @@ const KNOWN_ERRORS = [
   'AI_VIDEO_DOWNLOAD_FAILED',
   'AI_VIDEO_BUSY',
   'AI_VIDEO_PROMPT_REQUIRED',
+  'AI_VIDEO_VOICE_CONSENT_REQUIRED',
 ]
 const DOWNLOAD_PENDING = 'AI_VIDEO_DOWNLOAD_PENDING' // iç işaret: RUNNING satırda video kaydediliyor
 
@@ -49,6 +50,17 @@ export function useAiVideo() {
   const form = useAiVideoForm(withImage, referenceKinds, locked)
   /** Tek görsel ilk kare mi (ölçü seçilip referansa çevrilmediyse). */
   const firstFrame = computed(() => refs.singleImage.value && !form.asReference.value)
+  /**
+   * 2026-11-28: ses eklenince "bu sesi kullanma hakkım var" onayı (H3 Flex). Beyanı kullanıcı verir;
+   * sunucu onaysız isteği reddeder ve onay anını satıra yazar. Ses kalkınca ya da model değişince sıfırlanır.
+   */
+  const voiceConsent = ref(false)
+  const needsVoiceConsent = computed(
+    () => !!form.current.value?.references?.voiceConsent && refs.counts.value.audio > 0,
+  )
+  watch(needsVoiceConsent, (need) => {
+    if (!need) voiceConsent.value = false
+  })
   const { setActive, clearActive } = useAiVideoViewer()
   const job = ref<AiVideoDto | null>(null)
   const recent = ref<AiVideoDto[]>([])
@@ -144,7 +156,7 @@ export function useAiVideo() {
       const input = firstFrame.value
         ? { inputKey: uploaded[0].key }
         : uploaded.length
-          ? { references: uploaded }
+          ? { references: uploaded, voiceConsent: needsVoiceConsent.value && voiceConsent.value }
           : {}
       const sel = {
         model: form.model.value,
@@ -262,6 +274,8 @@ export function useAiVideo() {
     form,
     withImage,
     firstFrame,
+    voiceConsent,
+    needsVoiceConsent,
     job,
     recent,
     busy,

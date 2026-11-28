@@ -10,6 +10,8 @@ export const IMAGE_ONLY: AiVideoReferencesOption = {
   minS: 0,
   durations: null,
   aspectRatios: [],
+  requiresVisual: false,
+  voiceConsent: false,
   inputTypes: { image: ['image/png', 'image/jpeg', 'image/webp'], video: [], audio: [] },
 };
 

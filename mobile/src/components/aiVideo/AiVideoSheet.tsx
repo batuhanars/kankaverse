@@ -177,7 +177,13 @@ function SheetBody({
   const modelLabel = form.options?.models.find((m) => m.key === row?.model)?.label;
   // Boş istem yalnız tek görsel kipinde serbest (referans kipinde sunucu 400 AI_VIDEO_PROMPT_REQUIRED).
   const promptOk = ai.prompt.trim().length > 0 || ai.form.mode === 'image';
-  const canSubmit = !ai.busy && promptOk && !ai.refs.uploading && !ai.refs.failed;
+  const canSubmit =
+    !ai.busy &&
+    promptOk &&
+    !ai.refs.uploading &&
+    !ai.refs.failed &&
+    !form.needsVisual &&
+    (!ai.needsVoiceConsent || ai.voiceConsent);
   const others = ai.recent.filter((r) => r.id !== ai.job?.id);
 
   // Yoklamayla biten üretim önizlemeye geçer (form kapanır).

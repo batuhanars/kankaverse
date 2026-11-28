@@ -44,6 +44,11 @@ export function useAiVideoForm(kinds: AiVideoRefKind[], locked = false) {
       ? (current?.references?.aspectRatios ?? [])
       : (current?.aspectRatios[mode] ?? []);
   const kindsKey = kinds.join(',');
+  /** 2026-11-28: model görsel/video şart koşuyor ama yalnız ses eklendi (H3 Flex): teklif istenmez, uyarı gösterilir. */
+  const needsVisual =
+    !!current?.references?.requiresVisual &&
+    kinds.length > 0 &&
+    !kinds.some((k) => k === 'image' || k === 'video');
 
   const pickModel = useCallback((key: string, from: AiVideoOptionsDto) => {
     const m = from.models.find((x) => x.key === key);
@@ -86,6 +91,13 @@ export function useAiVideoForm(kinds: AiVideoRefKind[], locked = false) {
 
   useEffect(() => {
     if (locked || !model || !resolution || !durationS) return;
+    if (needsVisual) {
+      seq.current += 1; // uçuştaki eski teklif yazılmasın
+      setEstimating(false);
+      setEstimateFailed(false);
+      setEstimateCredits(null);
+      return;
+    }
     const id = ++seq.current;
     setEstimating(true);
     setEstimateFailed(false);
@@ -108,12 +120,13 @@ export function useAiVideoForm(kinds: AiVideoRefKind[], locked = false) {
     }, ESTIMATE_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- kinds yerine kararlı kindsKey
-  }, [model, resolution, durationS, aspectRatio, mode, kindsKey, locked]);
+  }, [model, resolution, durationS, aspectRatio, mode, kindsKey, locked, needsVisual]);
 
   return {
     options,
     mode,
     ratioMakesReference,
+    needsVisual,
     durations,
     model,
     resolution,

@@ -35,6 +35,10 @@ export interface AiVideoReferencesOption {
   /** 2026-11-22: referans kipinin süreleri (null = modelin süreleri; Veo [8]). */
   durations: number[] | null
   aspectRatios: string[]
+  /** 2026-11-28: en az bir görsel/video şart (yalnız ses verilemez, H3 Flex). */
+  requiresVisual: boolean
+  /** 2026-11-28: ses eklenince kullanıcıdan "bu sesi kullanma hakkım var" onayı istenir. */
+  voiceConsent: boolean
   inputTypes: Record<AiVideoRefKind, string[]>
 }
 
@@ -97,13 +101,14 @@ export const aiVideoApi = {
   create(
     sel: AiVideoSelection,
     prompt: string,
-    input: { inputKey?: string; references?: AiVideoReferenceInput[] } = {},
+    input: { inputKey?: string; references?: AiVideoReferenceInput[]; voiceConsent?: boolean } = {},
   ) {
     return http.post<AiVideoDto>('/ai-video', {
       ...sel,
       prompt,
       ...(input.inputKey && { inputKey: input.inputKey }),
       ...(input.references && { references: input.references }),
+      ...(input.voiceConsent && { voiceConsent: true }),
     })
   },
   createAttachment(id: string) {

@@ -50,6 +50,13 @@ export function useAiVideoForm(
   const effectiveKinds = computed<AiVideoRefKind[] | null>(
     () => referenceKinds.value ?? (asReference.value ? ['image'] : null),
   )
+  /** 2026-11-28: model görsel/video şart koşuyor ama yalnız ses eklendi (H3 Flex): teklif istenmez, uyarı gösterilir. */
+  const needsVisual = computed(
+    () =>
+      !!current.value?.references?.requiresVisual &&
+      !!referenceKinds.value?.length &&
+      !referenceKinds.value.some((k) => k === 'image' || k === 'video'),
+  )
   /** Seçili model + kipe göre ölçü listesi (sunucudan; görselde boş olabilir). */
   const aspectRatios = computed(() => {
     if (referenceKinds.value || ratioMakesReference.value)
@@ -90,6 +97,13 @@ export function useAiVideoForm(
 
   async function runEstimate() {
     if (locked.value) return
+    if (needsVisual.value) {
+      seq++ // uçuştaki eski teklif yazılmasın
+      estimating.value = false
+      estimateFailed.value = false
+      estimateCredits.value = null
+      return
+    }
     const id = ++seq
     estimating.value = true
     estimateFailed.value = false
@@ -154,6 +168,7 @@ export function useAiVideoForm(
     aspectRatios,
     ratioMakesReference,
     asReference,
+    needsVisual,
     durations,
     current,
     estimateCredits,

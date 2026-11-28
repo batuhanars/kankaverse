@@ -57,6 +57,8 @@ const canSubmit = computed(
     !ai.busy.value &&
     !refs.uploading.value &&
     refs.allReady.value &&
+    !form.needsVisual.value &&
+    (!ai.needsVoiceConsent.value || ai.voiceConsent.value) &&
     (ai.prompt.value.trim().length > 0 || ai.firstFrame.value),
 )
 const statusText = computed(() => {
@@ -290,6 +292,19 @@ async function onPickTarget(channelId: string) {
             />
           </div>
         </AiVideoOptions>
+
+        <!-- 2026-11-28 (H3 Flex): yalnız ses verilemez; ses eklenince kullanıcı hakkını beyan eder. -->
+        <p v-if="form.needsVisual.value" class="text-[13px]" style="color: var(--kv-text-secondary);">
+          {{ t('aiVideo.needsVisual') }}
+        </p>
+        <label
+          v-if="ai.needsVoiceConsent.value"
+          class="flex items-start gap-2 text-[13px] cursor-pointer"
+          style="color: var(--kv-text-primary);"
+        >
+          <input v-model="ai.voiceConsent.value" type="checkbox" class="mt-0.5 shrink-0" />
+          <span class="min-w-0">{{ t('aiVideo.voiceConsent') }}</span>
+        </label>
 
         <AiVideoCostBar
           :duration-s="form.durationS.value"

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 import { AiVideoAttachments } from './AiVideoAttachments';
@@ -100,6 +101,23 @@ export function AiVideoForm({
           onRemove={ai.removeRef}
         />
       ) : null}
+      {/* 2026-11-28 (H3 Flex): yalnız ses verilemez; ses eklenince kullanıcı hakkını beyan eder. */}
+      {ai.form.needsVisual ? <Text style={styles.note}>{t('aiVideo.needsVisual')}</Text> : null}
+      {ai.needsVoiceConsent ? (
+        <Pressable
+          onPress={() => ai.setVoiceConsent(!ai.voiceConsent)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: ai.voiceConsent }}
+          style={styles.consent}
+        >
+          <Ionicons
+            name={ai.voiceConsent ? 'checkbox' : 'square-outline'}
+            size={22}
+            color={ai.voiceConsent ? theme.colors.accent500 : theme.colors.textSecondary}
+          />
+          <Text style={styles.consentText}>{t('aiVideo.voiceConsent')}</Text>
+        </Pressable>
+      ) : null}
       <View style={styles.field} onLayout={(e) => onPromptLayout?.(e.nativeEvent.layout.y)}>
         <Text style={styles.label}>{t('aiVideo.promptLabel')}</Text>
         <AiVideoPrompt
@@ -121,4 +139,7 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { color: theme.colors.textSecondary, fontSize: theme.fontSize.sm, fontWeight: '600' },
   hint: { color: theme.colors.textMuted, fontSize: theme.fontSize.xs, marginTop: -6 },
+  note: { color: theme.colors.textSecondary, fontSize: theme.fontSize.sm },
+  consent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  consentText: { flex: 1, color: theme.colors.textPrimary, fontSize: theme.fontSize.sm },
 });

@@ -15,6 +15,11 @@ export interface AiVideoReferenceSpec {
   body?: 'fields' | 'contents' | 'list';
   /** 2026-11-22: en az bir görsel ya da video şart (H3 Flex yalnız sesi kabul etmez). */
   requiresVisual?: boolean;
+  /**
+   * 2026-11-28: ses referansında sağlayıcı "bu sesi kullanma hakkım var" beyanını şart koşuyor
+   * (H3 Flex `voice_consent_attested`). Beyanı KULLANICI verir (formdaki onay kutusu), satıra an yazılır.
+   */
+  voiceConsentField?: string;
   fields: { image: string; video: string; audio: string };
   max: { image: number; video: number; audio: number };
   videoTotalMaxS: number;
@@ -251,6 +256,7 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
       apiFunction: 'reference-to-video',
       body: 'list',
       requiresVisual: true,
+      voiceConsentField: 'voice_consent_attested',
       fields: { image: 'image', video: 'video', audio: 'audio' },
       max: { image: 9, video: 3, audio: 3 },
       videoTotalMaxS: 15,
@@ -263,6 +269,10 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
     },
   },
 ];
+
+/** Ses referansı olan istekte kullanıcı beyanı şart mı (H3 Flex)? */
+export const needsVoiceConsent = (spec: AiVideoModelSpec, kinds: string[]): boolean =>
+  !!spec.references?.voiceConsentField && kinds.includes('audio');
 
 /** Referans türlerinde H3 Flex kuralı: yalnız ses verilemez. */
 export const hasRequiredVisual = (refs: AiVideoReferenceSpec, kinds: string[]): boolean =>
@@ -297,12 +307,20 @@ export function buildPikaBody(
     image?: string;
     aspectRatio?: string;
     referenceUrls?: AiVideoReferenceUrls;
+    /** Kullanıcının ses beyanı (yalnız `voiceConsentField` olan modelde ve ses referansı varken gövdeye girer). */
+    voiceConsent?: boolean;
   },
 ): Record<string, unknown> {
+  const consentField = spec.references?.voiceConsentField;
+  const consent =
+    consentField && opts.voiceConsent === true && (opts.referenceUrls?.audio.length ?? 0) > 0
+      ? { [consentField]: true }
+      : {};
   if (opts.referenceUrls !== undefined && spec.references?.body === 'list') {
     return {
       ...(opts.prompt !== undefined && opts.prompt.length > 0 && { prompt: opts.prompt }),
       references: referenceList(spec, opts.referenceUrls),
+      ...consent,
       resolution: opts.resolution,
       [spec.durationField]: opts.durationS,
       ...(opts.aspectRatio !== undefined && { [spec.aspectField]: opts.aspectRatio }),

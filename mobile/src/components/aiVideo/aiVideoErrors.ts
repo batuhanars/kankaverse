@@ -14,6 +14,7 @@ const KNOWN_ERRORS = [
   'AI_VIDEO_TIMEOUT',
   'AI_VIDEO_DOWNLOAD_FAILED',
   'AI_VIDEO_BUSY',
+  'AI_VIDEO_VOICE_CONSENT_REQUIRED',
 ];
 
 /** C42: referans kipinin hata kodları; metinler mobil ad alanında. */

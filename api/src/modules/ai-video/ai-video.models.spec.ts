@@ -1,4 +1,9 @@
-import { buildPikaBody, findModelSpec, hasRequiredVisual } from './ai-video.models';
+import {
+  buildPikaBody,
+  findModelSpec,
+  hasRequiredVisual,
+  needsVoiceConsent,
+} from './ai-video.models';
 
 describe('Wan 3.0 sureleri', () => {
   it('5-30 sn tek tek; 30 sn govdesi duration: 30 uretir', () => {
@@ -71,5 +76,30 @@ describe('2026-11-22 Pika H3 Flex', () => {
     expect(hasRequiredVisual(h3.references!, ['audio'])).toBe(false);
     expect(hasRequiredVisual(h3.references!, ['audio', 'video'])).toBe(true);
     expect(hasRequiredVisual(findModelSpec('wan-3.0')!.references!, ['audio'])).toBe(true);
+  });
+  it('2026-11-28: ses referansinda beyan alani yalniz kullanici onayi ve ses varken gider', () => {
+    const urls = { image: ['https://a'], video: [], audio: ['https://s'] };
+    const base = { prompt: 'x', resolution: '480p', durationS: 5 };
+    expect(buildPikaBody(h3, { ...base, referenceUrls: urls, voiceConsent: true })).toMatchObject({
+      voice_consent_attested: true,
+    });
+    expect(buildPikaBody(h3, { ...base, referenceUrls: urls })).not.toHaveProperty(
+      'voice_consent_attested',
+    );
+    expect(
+      buildPikaBody(h3, {
+        ...base,
+        referenceUrls: { image: ['https://a'], video: [], audio: [] },
+        voiceConsent: true,
+      }),
+    ).not.toHaveProperty('voice_consent_attested');
+    // Wan sesi kabul ediyor ama beyan alani yok (semasi additionalProperties: false olabilir).
+    const wan = findModelSpec('wan-3.0')!;
+    expect(
+      buildPikaBody(wan, { ...base, referenceUrls: urls, voiceConsent: true }),
+    ).not.toHaveProperty('voice_consent_attested');
+    expect(needsVoiceConsent(h3, ['image', 'audio'])).toBe(true);
+    expect(needsVoiceConsent(h3, ['image'])).toBe(false);
+    expect(needsVoiceConsent(wan, ['image', 'audio'])).toBe(false);
   });
 });

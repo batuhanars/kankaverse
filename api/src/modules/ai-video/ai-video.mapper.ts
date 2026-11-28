@@ -27,6 +27,8 @@ export const AI_VIDEO_MESSAGES: Record<string, string> = {
   [AiVideoError.TIMEOUT]: 'Üretim çok uzun sürdü ve iptal edildi.',
   [AiVideoError.DOWNLOAD_FAILED]: 'Video üretildi ama kaydedilemedi.',
   [AiVideoError.BUSY]: 'Üretim sürerken silinemez.',
+  [AiVideoError.VOICE_CONSENT_REQUIRED]:
+    'Ses kaydını kullanma hakkın olduğunu onaylaman gerekiyor.',
 };
 
 /** `GET /ai-video/options` → model.references: istemci sınırları ve kabul edilen türleri buradan okur (C42 §1.7). */
@@ -45,6 +47,10 @@ export const toReferencesOption = (r: AiVideoReferenceSpec | null) =>
     /** null = modelin süreleri geçerli. */
     durations: r.durations ?? null,
     aspectRatios: r.aspectRatios,
+    /** 2026-11-28: en az bir görsel/video şart (yalnız ses verilemez). */
+    requiresVisual: r.requiresVisual === true,
+    /** 2026-11-28: ses eklenince kullanıcıdan "bu sesi kullanma hakkım var" onayı istenir. */
+    voiceConsent: !!r.voiceConsentField,
     inputTypes: {
       image: referenceInputTypes(r, 'image'),
       video: referenceInputTypes(r, 'video'),

@@ -87,6 +87,8 @@ export const AiVideoError = {
   DOWNLOAD_PENDING: 'AI_VIDEO_DOWNLOAD_PENDING',
   DOWNLOAD_FAILED: 'AI_VIDEO_DOWNLOAD_FAILED',
   BUSY: 'AI_VIDEO_BUSY',
+  /** 2026-11-28: ses referanslı H3 Flex üretiminde kullanıcı beyanı verilmedi. */
+  VOICE_CONSENT_REQUIRED: 'AI_VIDEO_VOICE_CONSENT_REQUIRED',
 } as const;
 
 /** Bugünkü harcamaya sayılan durumlar için yardımcı. */

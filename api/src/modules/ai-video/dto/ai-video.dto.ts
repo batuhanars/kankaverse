@@ -137,4 +137,12 @@ export class CreateAiVideoDto {
   @IsString()
   @MaxLength(10)
   aspectRatio?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Kullanıcının "bu ses kaydını kullanma hakkım var" beyanı. options.references.voiceConsent olan modelde ses referansı varken şart.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  voiceConsent?: boolean;
 }

@@ -38,6 +38,7 @@ import {
   apiIdOf,
   buildPikaBody,
   hasRequiredVisual,
+  needsVoiceConsent,
   quotePlaceholderUrls,
 } from './ai-video.models';
 import { countKinds, translatePromptTags } from './ai-video-prompt-tags';
@@ -191,6 +192,14 @@ export class AiVideoService {
       // Görselden video yolu yalnız görsel kabul eder (video/ses anahtarı ilk kare olamaz).
       if (inputTypeOfKey(dto.inputKey)?.[1].kind !== 'image') throw this.invalidOption();
     }
+    // Ses beyanını kullanıcı verir (form onay kutusu); verilmeden sağlayıcıya ses gönderilmez.
+    const voiceConsent = needsVoiceConsent(spec, kinds);
+    if (voiceConsent && dto.voiceConsent !== true) {
+      throw new BadRequestException({
+        message: AI_VIDEO_MESSAGES[AiVideoError.VOICE_CONSENT_REQUIRED],
+        error: AiVideoError.VOICE_CONSENT_REQUIRED,
+      });
+    }
     if (refs) await this.references.validate(userId, spec.references!, refs);
 
     const quoteMicroUsd = await this.quoteMicro(spec, dto, {
@@ -208,6 +217,7 @@ export class AiVideoService {
       durationS: dto.durationS,
       aspectRatio: dto.aspectRatio,
       quoteMicroUsd,
+      voiceConsentAt: voiceConsent ? new Date() : null,
       status: AiVideoStatus.QUEUED,
     });
 
@@ -329,7 +339,11 @@ export class AiVideoService {
     if (mode === 'reference') {
       const referenceUrls: AiVideoReferenceUrls = { image: [], video: [], audio: [] };
       for (const ref of refs) referenceUrls[ref.kind].push(await this.input.uploadToPika(ref.key));
-      return buildPikaBody(spec, { ...opts, referenceUrls });
+      return buildPikaBody(spec, {
+        ...opts,
+        referenceUrls,
+        voiceConsent: !!row.voiceConsentAt,
+      });
     }
     if (row.inputKey === null) return buildPikaBody(spec, opts);
     return buildPikaBody(spec, { ...opts, image: await this.input.uploadToPika(row.inputKey) });
@@ -352,6 +366,9 @@ export class AiVideoService {
       image: q.mode === 'image' ? QUOTE_PLACEHOLDER_IMAGE : undefined,
       referenceUrls:
         q.mode === 'reference' ? quotePlaceholderUrls(q.referenceKinds ?? []) : undefined,
+      // Teklif yalnız fiyat: yer tutucu adres gider, üretim yok. Beyan alanı olmadan sağlayıcı fiyat vermiyor;
+      // gerçek beyan create'te kullanıcıdan istenir.
+      voiceConsent: true,
     });
     return this.callPika(() => this.pika.quote(apiIdOf(spec, q.mode), body));
   }

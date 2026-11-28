@@ -2083,6 +2083,8 @@
     },
     "estimate": "Tahmini maliyet ({sec} sn)",
     "estimateFailed": "Teklif alınamadı",
+    "needsVisual": "Bu modelde sesin yanında en az bir görsel ya da video eklemelisin.",
+    "voiceConsent": "Eklediğim ses kaydını kullanma hakkım var. Başkasının sesiyse iznini aldım.",
     "generate": "Oluştur",
     "backgroundNote": "Videon arka planda üretiliyor, bitince bildirim gelecek.",
     "doneToastReady": "Videon hazır.",
@@ -2131,7 +2133,8 @@
       "AI_VIDEO_TIMEOUT": "Üretim çok uzun sürdü ve iptal edildi.",
       "AI_VIDEO_DOWNLOAD_FAILED": "Video kaydedilemedi. Yeni bir üretim başlat.",
       "AI_VIDEO_BUSY": "Bu üretim şu an işleniyor. Biraz sonra tekrar dene.",
-      "AI_VIDEO_PROMPT_REQUIRED": "Referans eklediğinde istem yazman gerekir."
+      "AI_VIDEO_PROMPT_REQUIRED": "Referans eklediğinde istem yazman gerekir.",
+      "AI_VIDEO_VOICE_CONSENT_REQUIRED": "Ses kaydını kullanma hakkın olduğunu onaylaman gerekiyor."
     }
   },
   "media": {
