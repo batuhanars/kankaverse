@@ -34,7 +34,7 @@ async function download() {
   if (downloading.value || !props.attachmentId) return
   downloading.value = true
   try {
-    await downloadAttachment(props.attachmentId)
+    await downloadAttachment(props.attachmentId, props.filename)
   } catch {
     // sessiz: adres alınamazsa görsel zaten ekranda, kullanıcı tekrar deneyebilir
   } finally {

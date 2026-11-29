@@ -6,7 +6,13 @@ import { ScanStatus, type AttachmentDto } from '@/types'
 import { i18n } from '@/i18n'
 import { useToastStore } from '@/stores/toast'
 
-export async function downloadAttachment(id: string): Promise<void> {
+/**
+ * Masaüstü kabuğunda (köprü varsa ve ad biliniyorsa) klasör seçtirilerek kaydedilir: kabuğun gezinme koruması
+ * (C83 D80) imzalı adrese tıklamayı dış bağlantı sayıp sistem tarayıcısında açıyordu (2026-11-29 sahip bulgusu).
+ */
+export async function downloadAttachment(id: string, filename?: string): Promise<void> {
+  if (filename && window.kankaverse?.saveFilesToFolder)
+    return downloadAttachments([{ id, filename }])
   const res = await attachmentsApi.getDownloadUrl(id, { download: true })
   const a = document.createElement('a')
   a.href = res.data.url
@@ -32,12 +38,12 @@ export interface DownloadableRef {
  * Sırayla indirir. Tarayıcı ilk çoklu indirmede site başına bir kez "birden çok dosya indirilsin mi"
  * izni ister; izin verilene kadar ilkinden sonrakiler bekler (sahip turu 2026-11-27, beklenen).
  *
- * C83 §3: masaüstü kabuğunda (köprüde `saveFilesToFolder` varsa) ve 2+ ek varsa tek klasör seçtirilir,
- * hepsi oraya iner. Tek ek, tarayıcı ve eski 1.3.x kabuk bugünkü akışla sürer.
+ * C83 §3: masaüstü kabuğunda (köprüde `saveFilesToFolder` varsa) klasör seçtirilir, hepsi oraya iner.
+ * 2026-11-29: tek ek de bu yoldan (tarayıcıya düşmesin). Tarayıcı ve eski 1.3.x kabuk bugünkü akışla sürer.
  */
 export async function downloadAttachments(atts: DownloadableRef[]): Promise<void> {
   const save = window.kankaverse?.saveFilesToFolder
-  if (!save || atts.length < 2) {
+  if (!save || atts.length === 0) {
     for (const a of atts) await downloadAttachment(a.id)
     return
   }

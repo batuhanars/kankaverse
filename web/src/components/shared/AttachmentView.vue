@@ -114,7 +114,7 @@ async function downloadFile() {
   if (isActionDisabled.value) return
   downloading.value = true
   try {
-    await downloadAttachment(props.attachment.id)
+    await downloadAttachment(props.attachment.id, props.attachment.filename)
   } finally {
     downloading.value = false
   }

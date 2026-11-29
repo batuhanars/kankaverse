@@ -54,7 +54,7 @@ async function download() {
   if (downloading.value) return
   downloading.value = true
   try {
-    await downloadAttachment(props.attachment.id)
+    await downloadAttachment(props.attachment.id, props.attachment.filename)
   } catch {
     failed.value = true
   } finally {
