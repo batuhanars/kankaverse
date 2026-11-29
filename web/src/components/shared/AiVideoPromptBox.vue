@@ -117,7 +117,7 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <div class="relative min-w-0">
     <div
-      class="relative rounded-[var(--kv-radius-md)] border border-[var(--kv-border-subtle)] bg-[var(--kv-bg-content)]"
+      class="relative rounded-[var(--kv-radius-md)] border border-[var(--kv-border-subtle)] bg-[var(--kv-bg-content)] transition-colors focus-within:border-[var(--kv-accent-500)]"
       :class="disabled && 'opacity-60'"
     >
       <div

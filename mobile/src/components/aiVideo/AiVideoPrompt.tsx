@@ -41,6 +41,7 @@ export function AiVideoPrompt({ value, onChange, items, labels, thumbs, placehol
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [forced, setForced] = useState<{ start: number; end: number } | null>(null);
   const [at, setAt] = useState<number | null>(null); // '@' karakterinin konumu
+  const [focused, setFocused] = useState(false); // odaktayken çerçeve kor (süre seçicisiyle aynı vurgu)
 
   const partial = at !== null && at < sel.start && value[at] === '@' ? value.slice(at + 1, sel.start) : null;
   const open = partial !== null && TAG_CHARS.test(partial) && items.length > 0;
@@ -111,7 +112,9 @@ export function AiVideoPrompt({ value, onChange, items, labels, thumbs, placehol
           placeholder={placeholder}
           placeholderTextColor={theme.colors.textMuted}
           editable={editable}
-          style={[styles.input, !editable && styles.off]}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[styles.input, focused && styles.inputFocused, !editable && styles.off]}
         />
         <Pressable
           onPress={pressAt}
@@ -146,6 +149,7 @@ const styles = StyleSheet.create({
     paddingBottom: 44,
     textAlignVertical: 'top',
   },
+  inputFocused: { borderColor: theme.colors.accent500 },
   off: { opacity: 0.5 },
   atButton: {
     position: 'absolute',
