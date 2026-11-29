@@ -58,6 +58,24 @@ export const toReferencesOption = (r: AiVideoReferenceSpec | null) =>
     },
   };
 
+/**
+ * İndirilen videonun okunur adı: "Kankaverse YZ 29 Kasım 2026 11.24.mp4" (Türkiye saati, TR saat biçimi).
+ * Web masaüstü kabuğunda aynı adı kendisi üretir (`useAiVideo.ts`); biri değişirse ikisi birlikte değişir.
+ */
+export function aiVideoDownloadName(createdAt: Date): string {
+  const parts = new Intl.DateTimeFormat('tr-TR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Europe/Istanbul',
+  }).formatToParts(createdAt);
+  const p = (type: Intl.DateTimeFormatPartTypes) => parts.find((x) => x.type === type)?.value ?? '';
+  return `Kankaverse YZ ${p('day')} ${p('month')} ${p('year')} ${p('hour')}.${p('minute')}.mp4`;
+}
+
 export const usd = (micro: number): number => micro / MICRO;
 
 /** 1 kredi kaç mikro-USD (varsayılan 10000 = 0,01 $). Tahmin, harcama ve tavan AYNI dönüştürücüden geçer. */

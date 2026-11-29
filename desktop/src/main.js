@@ -568,6 +568,27 @@ function installDownloadHook() {
   })
 }
 
+/** Tek adresi verilen yola indirir; bitince true/false. Aynı URL zaten sürüyorsa eşleme çakışır: başarısız. */
+function downloadTo(url, savePath) {
+  return new Promise((resolve) => {
+    if (batchTargets.has(url)) {
+      resolve(false)
+      return
+    }
+    const timer = setTimeout(() => {
+      if (batchTargets.delete(url)) resolve(false)
+    }, 10 * 60 * 1000)
+    batchTargets.set(url, {
+      savePath,
+      onDone: (ok) => {
+        clearTimeout(timer)
+        resolve(ok)
+      },
+    })
+    win.webContents.downloadURL(url)
+  })
+}
+
 ipcMain.handle('desktop:save-files-to-folder', async (_event, files, title) => {
   const fail = { saved: 0, failed: 0, canceled: false }
   if (!win || win.isDestroyed() || !Array.isArray(files)) return fail
@@ -592,43 +613,38 @@ ipcMain.handle('desktop:save-files-to-folder', async (_event, files, title) => {
   let saved = 0
   let failed = 0
   await Promise.all(
-    entries.map(
-      (e) =>
-        new Promise((resolve) => {
-          // Aynı URL iki kez gelirse eşleme çakışır: ikincisini başarısız say.
-          if (batchTargets.has(e.url)) {
-            failed++
-            resolve()
-            return
-          }
-          let savePath
-          try {
-            savePath = uniqueSavePath(dir, safeFilename(e.filename), reserved)
-          } catch {
-            failed++
-            resolve()
-            return
-          }
-          const timer = setTimeout(() => {
-            if (batchTargets.delete(e.url)) {
-              failed++
-              resolve()
-            }
-          }, 10 * 60 * 1000)
-          batchTargets.set(e.url, {
-            savePath,
-            onDone: (ok) => {
-              clearTimeout(timer)
-              if (ok) saved++
-              else failed++
-              resolve()
-            },
-          })
-          win.webContents.downloadURL(e.url)
-        }),
-    ),
+    entries.map(async (e) => {
+      let savePath
+      try {
+        savePath = uniqueSavePath(dir, safeFilename(e.filename), reserved)
+      } catch {
+        failed++
+        return
+      }
+      if (await downloadTo(e.url, savePath)) saved++
+      else failed++
+    }),
   )
   return { saved, failed, canceled: false }
+})
+
+// 2026-11-29: tek dosya için Windows "Farklı kaydet" penceresi (ad hazır yazılı, klasördeki dosyalar görünür, aynı
+// ad varsa Windows sorar). Adres ve ad yine burada doğrulanır; uzantı filtresi önerilen addan.
+ipcMain.handle('desktop:save-file-as', async (_event, url, filename) => {
+  if (!win || win.isDestroyed()) return { saved: false, canceled: false }
+  if (typeof url !== 'string' || !isAllowedDownloadUrl(url)) {
+    console.warn('[save-file-as] izinli olmayan indirme adresi reddedildi')
+    return { saved: false, canceled: false }
+  }
+  const name = safeFilename(filename)
+  const ext = path.extname(name).slice(1)
+  const picked = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(app.getPath('downloads'), name),
+    filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [],
+  })
+  if (picked.canceled || !picked.filePath) return { saved: false, canceled: true }
+  installDownloadHook()
+  return { saved: await downloadTo(url, path.resolve(picked.filePath)), canceled: false }
 })
 
 // ── C83 Rev.1: bildirimden hızlı cevap + Okundu ────────────────────────────────

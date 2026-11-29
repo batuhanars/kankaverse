@@ -23,6 +23,7 @@ import {
   AI_VIDEO_MESSAGES,
   mapPikaErrorCode,
   fromCredits,
+  aiVideoDownloadName,
   toAiVideoDto,
   toReferencesOption,
   toCredits,
@@ -441,7 +442,7 @@ export class AiVideoService {
       this.storage.presignGet(row.outputKey, { expiresIn: VIDEO_URL_TTL_S }),
       this.storage.presignGet(row.outputKey, {
         expiresIn: VIDEO_URL_TTL_S,
-        downloadFilename: `kankaverse-yz-${row.id}.mp4`,
+        downloadFilename: aiVideoDownloadName(row.createdAt),
       }),
     ]);
     return toAiVideoDto(row, this.creditMicro(), { videoUrl, downloadUrl });

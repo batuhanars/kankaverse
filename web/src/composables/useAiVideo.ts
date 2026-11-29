@@ -240,7 +240,26 @@ export function useAiVideo() {
 
   /** Kaydet: sunucunun indirme adresi (fetch yok). Ad sunucunun Content-Disposition adıyla aynı. */
   function save(row: AiVideoDto) {
-    if (row.downloadUrl) void saveFromUrl(row.downloadUrl, `kankaverse-yz-${row.id}.mp4`)
+    if (row.downloadUrl) void saveFromUrl(row.downloadUrl, downloadName(row.createdAt))
+  }
+
+  /**
+   * Okunur ad: "Kankaverse YZ 29 Kasım 2026 11.24.mp4" (Türkiye saati). Sunucudaki `aiVideoDownloadName` ile aynı
+   * (tarayıcı indirmesi onu kullanır); biri değişirse ikisi birlikte değişir.
+   */
+  function downloadName(createdAt: string): string {
+    const parts = new Intl.DateTimeFormat('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Europe/Istanbul',
+    }).formatToParts(new Date(createdAt))
+    const p = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((x) => x.type === type)?.value ?? ''
+    return `Kankaverse YZ ${p('day')} ${p('month')} ${p('year')} ${p('hour')}.${p('minute')}.mp4`
   }
 
   /** Kaydet ve gönder: indir + bekleyen ek üret. Dönen kimliği çağıran mevcut mesaj yoluna verir. */

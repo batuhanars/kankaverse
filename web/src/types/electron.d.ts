@@ -44,6 +44,8 @@ interface KankaverseElectronBridge {
     files: Array<{ url: string; filename: string }>,
     title: string,
   ) => Promise<{ saved: number; failed: number; canceled: boolean }>
+  /** Tek dosya: Windows "Farklı kaydet" penceresi, ad hazır yazılı. 1.5.0 öncesinde yok. */
+  saveFileAs?: (url: string, filename: string) => Promise<{ saved: boolean; canceled: boolean }>
   /** C83 Rev.1: cevap kutulu + Okundu düğmeli mesaj bildirimi. 1.4.0 öncesinde yok. */
   showMessageNotification?: (data: MessageNotificationData) => void
   /** C83 Rev.1: tag'li mesaj bildirimini kapat. */

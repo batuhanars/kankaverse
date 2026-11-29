@@ -59,6 +59,14 @@ contextBridge.exposeInMainWorld('kankaverse', {
   saveFilesToFolder: (files, title) => ipcRenderer.invoke('desktop:save-files-to-folder', files, title),
 
   /**
+   * Tek dosya: Windows "Farklı kaydet" penceresi, ad hazır yazılı.
+   * @param {string} url İmzalı indirme adresi.
+   * @param {string} filename Önerilen ad.
+   * @returns {Promise<{ saved: boolean, canceled: boolean }>}
+   */
+  saveFileAs: (url, filename) => ipcRenderer.invoke('desktop:save-file-as', url, filename),
+
+  /**
    * C83 Rev.1: cevap kutulu + "Okundu" düğmeli mesaj bildirimi. tag: `dm:<channelId>` | `ch:<guildId>:<channelId>`
    * (main deseni doğrular). Aynı tag'li eski bildirim kapanır.
    * @param {{ tag: string, title: string, body: string, replyPlaceholder: string, readLabel: string }} data

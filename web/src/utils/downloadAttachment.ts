@@ -63,9 +63,16 @@ export async function downloadAttachments(atts: DownloadableRef[]): Promise<void
 export async function saveUrlsToFolder(
   files: { url: string; filename: string }[],
 ): Promise<boolean> {
+  const { t } = i18n.global
+  // Tek dosya: 1.5.0+ kabukta Windows "Farklı kaydet" penceresi (ad hazır, klasördeki dosyalar görünür).
+  const saveAs = window.kankaverse?.saveFileAs
+  if (files.length === 1 && saveAs) {
+    const one = await saveAs(files[0].url, files[0].filename)
+    if (!one.canceled && !one.saved) useToastStore().error(t('toast.saveError'))
+    return true
+  }
   const save = window.kankaverse?.saveFilesToFolder
   if (!save) return false
-  const { t } = i18n.global
   const result = await save(files, t('select.folderTitle'))
   if (result.canceled) return true
   const toast = useToastStore()

@@ -449,7 +449,11 @@ describe('AiVideoService.create yeniden deneme', () => {
 
 describe('AiVideoService.get / sumSpentMicro', () => {
   it('COMPLETED satir presigned videoUrl tasir, digerleri tasimaz', async () => {
-    const done = setup({ status: AiVideoStatus.COMPLETED, outputKey: 'ai-video/u1/g1.mp4' });
+    const done = setup({
+      status: AiVideoStatus.COMPLETED,
+      outputKey: 'ai-video/u1/g1.mp4',
+      createdAt: new Date('2026-11-29T08:24:00Z'),
+    });
     expect(await done.service.get('u1', 'g1')).toMatchObject({
       videoUrl: 'https://signed',
       downloadUrl: 'https://signed',
@@ -459,7 +463,7 @@ describe('AiVideoService.get / sumSpentMicro', () => {
     });
     expect(done.storage.presignGet).toHaveBeenCalledWith('ai-video/u1/g1.mp4', {
       expiresIn: 900,
-      downloadFilename: 'kankaverse-yz-g1.mp4',
+      downloadFilename: 'Kankaverse YZ 29 Kasım 2026 11.24.mp4',
     });
     const queued = setup({ status: AiVideoStatus.RUNNING });
     expect(await queued.service.get('u1', 'g1')).not.toHaveProperty('downloadUrl');
