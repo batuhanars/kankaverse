@@ -28,6 +28,7 @@ import { AiVideoPreview } from './AiVideoPreview';
 import { AiVideoTargetPicker } from './AiVideoTargetPicker';
 import { AiVideoProgress } from './AiVideoProgress';
 import { AiVideoRecentList } from './AiVideoRecentList';
+import { AiVideoVoiceConsent } from './AiVideoVoiceConsent';
 import { useAiVideo } from './useAiVideo';
 import { useAiVideoActions } from './useAiVideoActions';
 
@@ -289,6 +290,9 @@ function SheetBody({
         </ScrollView>
         {!row && !ai.job ? (
           <View style={[styles.footer, { paddingBottom: keyboard ? 12 : sheetBottomPadding(bottomInset) }]}>
+            {ai.needsVoiceConsent ? (
+              <AiVideoVoiceConsent checked={ai.voiceConsent} onToggle={() => ai.setVoiceConsent(!ai.voiceConsent)} />
+            ) : null}
             <AiVideoCostBar
               durationS={form.durationS}
               estimateCredits={form.estimateCredits}

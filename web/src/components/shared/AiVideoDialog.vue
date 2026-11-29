@@ -280,19 +280,10 @@ async function onPickTarget(channelId: string) {
             @remove="refs.remove"
           />
 
-          <!-- 2026-11-28 (H3 Flex): eklenen sesin hemen altında (mobille aynı yer). Yalnız ses verilemez;
-               ses eklenince kullanıcı hakkını beyan eder. -->
+          <!-- 2026-11-28 (H3 Flex): yalnız ses verilemez. Ses beyanı alttaki sabit alanda (mobille aynı). -->
           <p v-if="form.needsVisual.value" class="w-full text-[13px]" style="color: var(--kv-text-secondary);">
             {{ t('aiVideo.needsVisual') }}
           </p>
-          <label
-            v-if="ai.needsVoiceConsent.value"
-            class="w-full flex items-start gap-2 text-[13px] cursor-pointer"
-            style="color: var(--kv-text-primary);"
-          >
-            <input v-model="ai.voiceConsent.value" type="checkbox" class="mt-0.5 shrink-0" />
-            <span class="min-w-0">{{ t('aiVideo.voiceConsent') }}</span>
-          </label>
 
           <div class="w-full">
             <label class="block text-[13px] font-medium mb-1" style="color: var(--kv-text-secondary);" for="ai-video-prompt">
@@ -306,7 +297,32 @@ async function onPickTarget(channelId: string) {
             />
           </div>
         </AiVideoOptions>
+      </template>
 
+      <!-- Form açıkken hata alttaki sabit alanda; ilerleme görünümünde o alan yok -->
+      <p v-if="ai.job.value && ai.error.value" class="text-[13px]" style="color: var(--kv-danger);">{{ ai.error.value }}</p>
+
+      <AiVideoRecentList
+        :rows="otherRecent"
+        :status-label="ai.statusLabel"
+        @open="onRecent"
+        @remove="onRemove"
+        @clear="onClear"
+      />
+    </div>
+
+    <!-- 2026-11-29: fiyat + Oluştur kaydırmadan muaf (mobildeki sabit alt alan); ses beyanı Oluştur'un ön koşulu,
+         hemen üstünde. İstemin üstündeyken metinler birbirine karışıyordu. -->
+    <template v-if="!ai.job.value" #footer>
+      <div class="flex flex-col gap-3 min-w-0">
+        <label
+          v-if="ai.needsVoiceConsent.value"
+          class="flex items-start gap-2 text-[13px] cursor-pointer"
+          style="color: var(--kv-text-primary);"
+        >
+          <input v-model="ai.voiceConsent.value" type="checkbox" class="mt-0.5 shrink-0" />
+          <span class="min-w-0">{{ t('aiVideo.voiceConsent') }}</span>
+        </label>
         <AiVideoCostBar
           :duration-s="form.durationS.value"
           :estimate-credits="form.estimateCredits.value"
@@ -322,17 +338,8 @@ async function onPickTarget(channelId: string) {
           @submit="ai.submit"
           @join="joinAccessGuild"
         />
-      </template>
-
-      <p v-if="ai.error.value" class="text-[13px]" style="color: var(--kv-danger);">{{ ai.error.value }}</p>
-
-      <AiVideoRecentList
-        :rows="otherRecent"
-        :status-label="ai.statusLabel"
-        @open="onRecent"
-        @remove="onRemove"
-        @clear="onClear"
-      />
-    </div>
+        <p v-if="ai.error.value" class="text-[13px]" style="color: var(--kv-danger);">{{ ai.error.value }}</p>
+      </div>
+    </template>
   </KvModal>
 </template>

@@ -48,6 +48,10 @@ const emit = defineEmits<{ close: [] }>()
         <div class="overflow-y-auto flex-1 min-h-0 -mr-6 pr-6">
           <slot />
         </div>
+        <!-- İsteğe bağlı sabit alt alan: kaydırmadan muaf (ör. yapay zeka video: fiyat + Oluştur) -->
+        <div v-if="$slots.footer" class="shrink-0 -mx-6 -mb-6 mt-4 px-6 py-4 border-t border-[var(--kv-border-subtle)]">
+          <slot name="footer" />
+        </div>
       </div>
     </div>
   </Teleport>
