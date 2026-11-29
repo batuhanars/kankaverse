@@ -61,6 +61,7 @@ const MIME_ALIASES: Record<string, string> = {
   'audio/vnd.wave': 'audio/wav',
   'audio/x-aac': 'audio/aac',
   'audio/aacp': 'audio/aac',
+  'audio/x-hx-aac-adts': 'audio/aac',
   'video/x-m4v': 'video/mp4',
 };
 
@@ -79,12 +80,18 @@ const EXT_TYPES: Record<string, string> = {
   wav: 'audio/wav',
   ogg: 'audio/ogg',
   oga: 'audio/ogg',
+  weba: 'audio/webm',
 };
 
 /** Picker'ın verdiği içerik türünü sunucu listesine çevirir; yoksa uzantıya düşer. '' = tanınmadı. */
 export function normalizeMime(raw: string | null | undefined, name: string | null | undefined): string {
   const mime = (raw ?? '').toLowerCase().split(';')[0].trim();
-  if (mime && mime !== 'application/octet-stream') return MIME_ALIASES[mime] ?? mime;
+  if (mime && mime !== 'application/octet-stream') {
+    const known = MIME_ALIASES[mime] ?? mime;
+    // Tanınmayan bir ad (ör. `audio/x-hx-aac-adts`) uzantıya düşer; uzantı da tanınmazsa ham tür kalır (sunucu reddeder).
+    if (Object.values(EXT_TYPES).includes(known)) return known;
+    return EXT_TYPES[(name ?? '').toLowerCase().split('.').pop() ?? ''] ?? known;
+  }
   return EXT_TYPES[(name ?? '').toLowerCase().split('.').pop() ?? ''] ?? '';
 }
 

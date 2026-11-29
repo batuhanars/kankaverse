@@ -238,9 +238,9 @@ export function useAiVideo() {
     }
   }
 
-  /** Kaydet: sunucunun indirme adresi (fetch yok). */
+  /** Kaydet: sunucunun indirme adresi (fetch yok). Ad sunucunun Content-Disposition adıyla aynı. */
   function save(row: AiVideoDto) {
-    if (row.downloadUrl) saveFromUrl(row.downloadUrl)
+    if (row.downloadUrl) void saveFromUrl(row.downloadUrl, `kankaverse-yz-${row.id}.mp4`)
   }
 
   /** Kaydet ve gönder: indir + bekleyen ek üret. Dönen kimliği çağıran mevcut mesaj yoluna verir. */

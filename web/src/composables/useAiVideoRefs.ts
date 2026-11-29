@@ -25,6 +25,59 @@ const IMAGE_ONLY: AiVideoReferencesOption = {
   inputTypes: { image: ['image/png', 'image/jpeg', 'image/webp'], video: [], audio: [] },
 }
 
+/**
+ * Tarayıcının bildirdiği tür → sunucu listesindeki ad (mobil `aiVideoRefs.ts` ile aynı tablo). Windows .aac'yi
+ * `audio/x-hx-aac-adts`, .m4a'yı `audio/x-m4a`, .wav'ı `audio/x-wav` bildirebiliyor; tür boşsa uzantıya düşülür.
+ */
+const MIME_ALIASES: Record<string, string> = {
+  'image/jpg': 'image/jpeg',
+  'audio/x-m4a': 'audio/mp4',
+  'audio/m4a': 'audio/mp4',
+  'audio/mp3': 'audio/mpeg',
+  'audio/x-mp3': 'audio/mpeg',
+  'audio/x-mpeg': 'audio/mpeg',
+  'audio/x-wav': 'audio/wav',
+  'audio/wave': 'audio/wav',
+  'audio/vnd.wave': 'audio/wav',
+  'audio/x-aac': 'audio/aac',
+  'audio/aacp': 'audio/aac',
+  'audio/x-hx-aac-adts': 'audio/aac',
+  'video/x-m4v': 'video/mp4',
+}
+const EXT_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  weba: 'audio/webm',
+}
+
+function normalizeMime(file: File): string {
+  const mime = file.type.toLowerCase().split(';')[0].trim()
+  if (mime && mime !== 'application/octet-stream') {
+    const known = MIME_ALIASES[mime] ?? mime
+    if (Object.values(EXT_TYPES).includes(known)) return known
+  }
+  return EXT_TYPES[file.name.toLowerCase().split('.').pop() ?? ''] ?? mime
+}
+
+/** Tür sunucu adından farklıysa aynı içerikle yeniden adlandırılır: presign ve yükleme başlığı bu türü kullanır. */
+function withType(file: File, type: string): File {
+  return file.type === type
+    ? file
+    : new File([file], file.name, { type, lastModified: file.lastModified })
+}
+
 export interface AiVideoRef {
   uid: number
   kind: AiVideoRefKind
@@ -70,7 +123,14 @@ export function useAiVideoRefs(
   let uidSeq = 0
 
   const limits = computed(() => spec() ?? IMAGE_ONLY)
-  const accept = computed(() => KINDS.flatMap((k) => limits.value.inputTypes[k]).join(','))
+  // Türler + uzantılar: Windows bazı ses türlerini farklı adla bildirdiği için seçici uzantıyla da süzer.
+  const accept = computed(() => {
+    const types = KINDS.flatMap((k) => limits.value.inputTypes[k])
+    const exts = Object.entries(EXT_TYPES)
+      .filter(([, t]) => types.includes(t))
+      .map(([e]) => `.${e}`)
+    return [...types, ...exts].join(',')
+  })
   const items = computed(() => {
     const seen: Record<AiVideoRefKind, number> = { image: 0, video: 0, audio: 0 }
     return list.value.map((r) => ({
@@ -161,7 +221,8 @@ export function useAiVideoRefs(
 
   async function addFiles(files: File[]) {
     addError.value = ''
-    for (const file of files) {
+    for (const picked of files) {
+      const file = withType(picked, normalizeMime(picked))
       const kind = kindOf(file)
       const previewUrl = URL.createObjectURL(file)
       const durationS =

@@ -47,17 +47,30 @@ export async function downloadAttachments(atts: DownloadableRef[]): Promise<void
     for (const a of atts) await downloadAttachment(a.id)
     return
   }
-  const { t } = i18n.global
   const files = await Promise.all(
     atts.map(async (a) => ({
       url: (await attachmentsApi.getDownloadUrl(a.id, { download: true })).data.url,
       filename: a.filename,
     })),
   )
+  await saveUrlsToFolder(files)
+}
+
+/**
+ * Masaüstü kabuğunda imzalı adresleri klasör seçtirerek kaydeder, sonucu toast'la söyler. Köprü yoksa (tarayıcı,
+ * eski kabuk) false döner, çağıran kendi yoluna düşer. Adresler kabuğun izinli indirme ana bilgisayarında olmalı.
+ */
+export async function saveUrlsToFolder(
+  files: { url: string; filename: string }[],
+): Promise<boolean> {
+  const save = window.kankaverse?.saveFilesToFolder
+  if (!save) return false
+  const { t } = i18n.global
   const result = await save(files, t('select.folderTitle'))
-  if (result.canceled) return
+  if (result.canceled) return true
   const toast = useToastStore()
   if (result.failed > 0)
     toast.error(t('select.savedPartial', { n: result.saved, total: files.length }))
   else if (result.saved > 0) toast.success(t('select.savedCount', { n: result.saved }))
+  return true
 }
