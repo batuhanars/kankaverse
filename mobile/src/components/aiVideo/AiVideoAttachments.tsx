@@ -139,8 +139,8 @@ export function AiVideoAttachments({ refs, items, labels, thumbs, mode, error, d
               })}
             </Text>
           )}
-          <Text style={styles.note}>{t(mode === 'image' ? 'mobile.aiVideoRefs.modeImage' : 'mobile.aiVideoRefs.modeReference')}</Text>
-          <Text style={styles.hint}>{t('mobile.aiVideoRefs.rule')}</Text>
+          {/* 2026-11-29: referans kipi ipucu istem placeholder'ında, kural notu alttaki beyan alanında. */}
+          {mode === 'image' ? <Text style={styles.note}>{t('mobile.aiVideoRefs.modeImage')}</Text> : null}
         </>
       ) : (
         <Text style={styles.hint}>

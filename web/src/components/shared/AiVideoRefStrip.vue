@@ -95,11 +95,9 @@ const sec = (v: number) => t('aiVideo.durationOption', { sec: Math.round(v) })
       </li>
     </ul>
 
-    <template v-if="items.length">
-      <p class="text-[12px]" style="color: var(--kv-text-secondary);">
-        {{ singleImage ? t('aiVideo.refs.modeSingle') : t('aiVideo.refs.modeReference') }}
-      </p>
-      <p class="text-[12px]" style="color: var(--kv-text-muted);">{{ t('aiVideo.refs.rule') }}</p>
-    </template>
+    <!-- 2026-11-29: referans kipi ipucu istem placeholder'ında, kural notu alttaki beyan alanında (metinler üst üste yığılıyordu) -->
+    <p v-if="items.length && singleImage" class="text-[12px]" style="color: var(--kv-text-secondary);">
+      {{ t('aiVideo.refs.modeSingle') }}
+    </p>
   </div>
 </template>

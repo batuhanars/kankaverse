@@ -290,6 +290,8 @@ function SheetBody({
         </ScrollView>
         {!row && !ai.job ? (
           <View style={[styles.footer, { paddingBottom: keyboard ? 12 : sheetBottomPadding(bottomInset) }]}>
+            {/* 2026-11-29: kural notu beyan bloğunda (ek varken); onay kutusu yalnız sesi kapsıyor, yüz kısmı burada kalır. */}
+            {ai.refs.items.length > 0 ? <Text style={styles.rule}>{t('mobile.aiVideoRefs.rule')}</Text> : null}
             {ai.needsVoiceConsent ? (
               <AiVideoVoiceConsent checked={ai.voiceConsent} onToggle={() => ai.setVoiceConsent(!ai.voiceConsent)} />
             ) : null}
@@ -357,6 +359,7 @@ const styles = StyleSheet.create({
   title: { color: theme.colors.textPrimary, fontSize: theme.fontSize.xl, fontWeight: '700' },
   body: { paddingHorizontal: theme.layout.panelGap, paddingBottom: 12, gap: 16 },
   error: { color: theme.colors.danger, fontSize: theme.fontSize.sm },
+  rule: { color: theme.colors.textMuted, fontSize: theme.fontSize.xs, marginBottom: 10 },
   footer: {
     paddingHorizontal: theme.layout.panelGap,
     paddingTop: 12,

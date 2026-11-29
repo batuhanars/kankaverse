@@ -280,9 +280,18 @@ async function onPickTarget(channelId: string) {
             @remove="refs.remove"
           />
 
-          <!-- 2026-11-28 (H3 Flex): yalnız ses verilemez. Ses beyanı alttaki sabit alanda (mobille aynı). -->
-          <p v-if="form.needsVisual.value" class="w-full text-[13px]" style="color: var(--kv-text-secondary);">
-            {{ t('aiVideo.needsVisual') }}
+          <!-- 2026-11-28 (H3 Flex): yalnız ses verilemez. 2026-11-29: formdaki tek engel bu, uyarı tonunda kutu
+               (Oluştur'un neden kapalı olduğunu söyler). Ses beyanı alttaki sabit alanda (mobille aynı). -->
+          <p
+            v-if="form.needsVisual.value"
+            role="alert"
+            class="w-full flex items-start gap-2 rounded-[var(--kv-radius-sm)] px-3 py-2 text-[13px]"
+            style="background-color: var(--kv-warning-subtle, #3D2E0E); color: var(--kv-warning, #E8A33D);"
+          >
+            <svg viewBox="0 0 24 24" class="h-4 w-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4" /><path d="M12 17h.01" />
+            </svg>
+            <span class="min-w-0">{{ t('aiVideo.needsVisual') }}</span>
           </p>
 
           <div class="w-full">
@@ -293,7 +302,7 @@ async function onPickTarget(channelId: string) {
               v-model="ai.prompt.value"
               :items="refs.items.value"
               :disabled="ai.locked.value"
-              :placeholder="t('aiVideo.promptPlaceholder')"
+              :placeholder="t(refs.items.value.length && !ai.firstFrame.value ? 'aiVideo.promptPlaceholderRefs' : 'aiVideo.promptPlaceholder')"
             />
           </div>
         </AiVideoOptions>
@@ -315,6 +324,8 @@ async function onPickTarget(channelId: string) {
          hemen üstünde. İstemin üstündeyken metinler birbirine karışıyordu. -->
     <template v-if="!ai.job.value" #footer>
       <div class="flex flex-col gap-3 min-w-0">
+        <!-- 2026-11-29: kural notu beyan bloğunda (ek varken); onay kutusu yalnız sesi kapsıyor, yüz kısmı burada kalır -->
+        <p v-if="refs.items.value.length" class="text-[12px]" style="color: var(--kv-text-muted);">{{ t('aiVideo.refs.rule') }}</p>
         <label
           v-if="ai.needsVoiceConsent.value"
           class="flex items-start gap-2 text-[13px] cursor-pointer"

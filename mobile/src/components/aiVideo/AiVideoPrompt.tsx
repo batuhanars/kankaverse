@@ -13,6 +13,7 @@ interface Props {
   items: RefItem[];
   labels: string[];
   thumbs: Record<string, string>;
+  placeholder: string;
   editable: boolean;
 }
 
@@ -36,7 +37,7 @@ function Thumb({ item, thumb }: { item: RefItem; thumb?: string }) {
  * ile arasında harf/rakamdan başka bir şey kalırsa kapanır; `@` sonrası yazılan harfler listeyi süzer.
  * Alt sayfa değil satır içi liste: klavye açıkken de kutunun üstünde görünür kalır.
  */
-export function AiVideoPrompt({ value, onChange, items, labels, thumbs, editable }: Props) {
+export function AiVideoPrompt({ value, onChange, items, labels, thumbs, placeholder, editable }: Props) {
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [forced, setForced] = useState<{ start: number; end: number } | null>(null);
   const [at, setAt] = useState<number | null>(null); // '@' karakterinin konumu
@@ -107,7 +108,7 @@ export function AiVideoPrompt({ value, onChange, items, labels, thumbs, editable
           }}
           selection={forced ?? undefined}
           multiline
-          placeholder={t('aiVideo.promptPlaceholder')}
+          placeholder={placeholder}
           placeholderTextColor={theme.colors.textMuted}
           editable={editable}
           style={[styles.input, !editable && styles.off]}

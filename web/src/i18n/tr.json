@@ -2033,6 +2033,7 @@
     "grantExpiry": "Bitiş: {date}",
     "promptLabel": "Ne üretilsin?",
     "promptPlaceholder": "Örnek: Yağmurlu bir gecede neon ışıklı sokakta yürüyen kedi",
+    "promptPlaceholderRefs": "Ne görmek istediğini yaz. Eklediklerini {'@'} ile çağırabilirsin.",
     "refs": {
       "add": "Dosya ekle",
       "addHint": "Görsel, video veya ses ekleyebilirsin.",
@@ -2041,7 +2042,6 @@
       "uploading": "Yükleniyor...",
       "uploadFailed": "Dosya yüklenemedi. Kaldırıp tekrar dene.",
       "modeSingle": "Video bu görselden başlar.",
-      "modeReference": "Eklediklerin videoda referans olarak kullanılır. İstemde {'@'} ile hangisini nerede istediğini belirt.",
       "rule": "Başkasının yüzünü veya sesini izni olmadan kullanma.",
       "videoCostNote": "Girdi videosu da ücretlendirilir. Tahmin en yüksek tutardır, gerçek ücret video süresine göre daha az olabilir.",
       "tagButton": "Eklenen dosyalardan etiket seç",
@@ -2557,7 +2557,6 @@
     "hintImages": "İstersen en fazla {max} görsel ekle, videoda referans olarak kullanılır.",
       "counter": "{image}/{imageMax} görsel · {video}/{videoMax} video · {audio}/{audioMax} ses",
       "modeImage": "Video bu görselden başlar.",
-      "modeReference": "Eklediklerin videoda referans olarak kullanılır. İstemde {'@'} ile hangisini nerede istediğini belirt.",
       "rule": "Başkasının yüzünü veya sesini izni olmadan kullanma.",
       "videoCostNote": "Girdi videosu da ücretlendirilir. Tahmin en yüksek tutardır, gerçek ücret video süresine göre daha az olabilir.",
       "remove": "{label} ekini kaldır",

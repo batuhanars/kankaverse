@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 import { AiVideoAttachments } from './AiVideoAttachments';
@@ -100,8 +101,14 @@ export function AiVideoForm({
           onRemove={ai.removeRef}
         />
       ) : null}
-      {/* 2026-11-28 (H3 Flex): yalnız ses verilemez. Ses beyanı alttaki sabit alanda (AiVideoVoiceConsent). */}
-      {ai.form.needsVisual ? <Text style={styles.note}>{t('aiVideo.needsVisual')}</Text> : null}
+      {/* 2026-11-28 (H3 Flex): yalnız ses verilemez. 2026-11-29: formdaki tek engel bu, uyarı tonunda kutu
+          (Oluştur'un neden kapalı olduğunu söyler). Ses beyanı alttaki sabit alanda (AiVideoVoiceConsent). */}
+      {ai.form.needsVisual ? (
+        <View style={styles.warn} accessibilityRole="alert">
+          <Ionicons name="warning-outline" size={18} color={theme.colors.warning} />
+          <Text style={styles.warnText}>{t('aiVideo.needsVisual')}</Text>
+        </View>
+      ) : null}
       <View style={styles.field} onLayout={(e) => onPromptLayout?.(e.nativeEvent.layout.y)}>
         <Text style={styles.label}>{t('aiVideo.promptLabel')}</Text>
         <AiVideoPrompt
@@ -110,6 +117,9 @@ export function AiVideoForm({
           items={refs.items}
           labels={refs.labels}
           thumbs={refs.thumbs}
+          placeholder={t(
+            refs.items.length > 0 && ai.form.mode !== 'image' ? 'aiVideo.promptPlaceholderRefs' : 'aiVideo.promptPlaceholder',
+          )}
           editable
         />
       </View>
@@ -123,5 +133,14 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { color: theme.colors.textSecondary, fontSize: theme.fontSize.sm, fontWeight: '600' },
   hint: { color: theme.colors.textMuted, fontSize: theme.fontSize.xs, marginTop: -6 },
-  note: { color: theme.colors.textSecondary, fontSize: theme.fontSize.sm },
+  warn: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.warningSubtle,
+  },
+  warnText: { flex: 1, color: theme.colors.warning, fontSize: theme.fontSize.sm },
 });
