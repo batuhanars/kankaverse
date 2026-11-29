@@ -178,6 +178,11 @@ export function AttachmentSheet({ visible, onClose, existingCount, existingVideo
    * Sistem seçicisi — "Galeriden Seç" ve "Tüm Albümler" AYNI yere çıkar (sözleşme §1: sahip de
    * böyle tarif etti). İzin gerektirmez: Android 13+'ta sistem foto seçicisi uygulamaya kütüphane
    * erişimi vermeden yalnız seçileni teslim eder — ızgara izni reddedilmiş olsa bile bu yol çalışır.
+   *
+   * 🔴 `quality` BİLİNÇLİ verilmiyor (varsayılan 1). 1'in altındaki her değerde seçici görseli
+   * ilk karesinden yeniden kodluyor: GIF tek kareli JPEG olur ama `.gif` adı ve `image/gif` türü
+   * kalır, hareket sessizce kaybolur (sahip bulgusu 2026-11-29). 1'de dosya olduğu gibi kopyalanır.
+   * Aynı ders profil seçicisinde (`utils/animatedMedia.ts` `pickProfileMedia`) daha önce alınmıştı.
    */
   async function openSystemPicker() {
     setError('');
@@ -185,7 +190,6 @@ export function AttachmentSheet({ visible, onClose, existingCount, existingVideo
       mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
       selectionLimit: Math.max(remaining, 1),
-      quality: 0.9,
     });
     if (result.canceled || !result.assets?.length) return;
     await confirmFiles(
