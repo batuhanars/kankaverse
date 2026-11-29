@@ -171,12 +171,14 @@ export function ComposerHost({
       )}
 
       {/* C23 — emoji düğmesi Emoji | GIF alt sayfası açar. Emoji sekmesi eski seçiciyle aynı
-          paket/tema; bir emoji seçilince sayfa KAPANIR (sahip isteği, C23). Tepki seçici değişmedi. */}
+          paket/tema; bir emoji seçilince sayfa KAPANIR (sahip isteği, C23). Tepki seçici değişmedi.
+          GIF sekmesi GIF kütüphanesi gelene kadar GİZLİ (sahip kararı 2026-11-29): bugün yalnız dosya
+          seçtiriyor, `+` aynı işi görüyor. Kütüphane gelince `showGif` geri açılır, kod yerinde. */}
       <EmojiGifSheet
         visible={emoji.open}
         onClose={() => emoji.setOpen(false)}
         onEmojiSelected={emoji.insert}
-        showGif
+        showGif={false}
         existingCount={composer.attachments.length}
         onGifDraft={(draft) => {
           emoji.setOpen(false);

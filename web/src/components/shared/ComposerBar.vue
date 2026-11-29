@@ -33,6 +33,9 @@ const content = defineModel<string>({ required: true })
 
 const { t } = useI18n()
 
+// GIF kütüphanesi gelene kadar kapalı; GIF ataç/sürükle-bırak/yapıştır ile zaten gönderiliyor.
+const GIF_BUTTON_ENABLED = false
+
 const textarea = ref<HTMLTextAreaElement | null>(null)
 // Bahsetme listesi kaydırılabilir (sahip revizesi 2026-11-12: 8'den sonrası hiç görünmüyordu);
 // klavyeyle seçilen satır görünür alana kaydırılır.
@@ -159,8 +162,10 @@ defineExpose({ textarea })
       />
     </div>
     <AiVideoButton @attachment="(id) => emit('ai-attachment', id)" />
-    <!-- GIF butonu -->
+    <!-- GIF butonu: GIF kütüphanesi gelene kadar GİZLİ (sahip kararı 2026-11-29). Bugün yalnız
+         dosya seçtiriyor, ataç aynı işi görüyor. Kütüphane gelince GIF_BUTTON_ENABLED açılır. -->
     <button
+      v-if="GIF_BUTTON_ENABLED"
       type="button"
       class="emoji-btn shrink-0 self-center py-1 px-1 cursor-pointer flex items-center"
       :aria-label="t('message.gifButton')"
