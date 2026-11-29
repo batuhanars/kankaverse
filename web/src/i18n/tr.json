@@ -2620,7 +2620,9 @@
       "deletedPartial": "{n} mesajdan {ok} tanesi silindi.",
       "copied": "Kopyalandı.",
       "forwardCount": "{n} mesaj iletilecek.",
-      "forwardLimit": "Bir seferde en fazla {n} mesaj iletebilirsin."
+      "forwardLimit": "Bir seferde en fazla {n} mesaj iletebilirsin.",
+      "save": "Cihaza kaydet",
+      "saveFolderDenied": "Belgeleri kaydetmek için bir klasör seçmen gerekiyor."
     },
     "attach": {
       "open": "Ek ekle",

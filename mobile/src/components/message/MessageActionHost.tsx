@@ -2,7 +2,7 @@ import { ForwardMessageModal } from './ForwardMessageModal';
 import { EmojiGifSheet } from './EmojiGifSheet';
 import { ReactionsSheet } from './ReactionsSheet';
 import { QuickReactionStrip } from './QuickReactionStrip';
-import { isGalleryMedia, useSaveManyToGallery } from './useSaveToGallery';
+import { useSaveAttachments } from './useSaveAttachments';
 import { SelectionHeaderLeft, SelectionHeaderRight, SelectionHeaderTitle, type BarAction } from './SelectionBar';
 import { ScanStatus, type MessageAuthorDto, type MessageDto } from '@/api/messages';
 import { recordEmojiUse } from '@/utils/recentEmojis';
@@ -99,7 +99,7 @@ interface BarProps {
 export function useSelectionHeader({ actions, selection, readOnly = false, onReply, onEdit, canPin, canDeleteOthers }: BarProps) {
   const myId = useAuthStore((s) => s.user?.id);
   const openReport = useReportStore((s) => s.openReport);
-  const saveMany = useSaveManyToGallery();
+  const saveAll = useSaveAttachments();
   const msgs = selection.selected;
   const single = msgs.length === 1 ? msgs[0] : null;
   const isMine = (m: MessageDto) => m.author.id === myId;
@@ -110,7 +110,10 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
     fn();
   };
 
-  const barActions: BarAction[] = [
+  // Seçilen mesajlardaki temiz ekler (taranan ya da engelli ek kaydedilmez; sunucu yine denetler).
+  const files = msgs.flatMap((m) => (m.attachments ?? []).filter((a) => a.scanStatus === ScanStatus.CLEAN));
+
+  const allBarActions: BarAction[] = [
     {
       key: 'reply',
       icon: 'arrow-undo-outline',
@@ -125,6 +128,14 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
       label: t('message.edit'),
       show: !!single && !readOnly && isMine(single),
       onPress: run(() => single && onEdit(single)),
+    },
+    {
+      // 2026-11-29: tüm ek türleri (görsel/video galeriye, ses Music'e, belge seçilen klasöre).
+      key: 'save',
+      icon: 'download-outline',
+      label: t('mobile.select.save'),
+      show: files.length > 0,
+      onPress: run(() => void saveAll(files)),
     },
     {
       key: 'forward',
@@ -148,18 +159,10 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
       onPress: run(() => actions.setDeleteTargets(msgs)),
     },
   ];
-
-  // Seçilen mesajlardaki temiz görsel/videolar (taranan ya da engelli ek kaydedilmez; sunucu yine denetler).
-  const media = msgs.flatMap((m) =>
-    (m.attachments ?? []).filter((a) => a.scanStatus === ScanStatus.CLEAN && isGalleryMedia(a.contentType)),
-  );
-  const save: BarAction = {
-    key: 'save',
-    icon: 'download-outline',
-    label: t('mobile.media.save'),
-    show: media.length > 0,
-    onPress: run(() => void saveMany(media)),
-  };
+  // Başlıkta en fazla 4 düğme (320 px'te sığması için): beşincisi gerekiyorsa Düzenle ⋮ menüsüne iner.
+  const crowded = allBarActions.filter((a) => a.show).length > 4;
+  const barActions = crowded ? allBarActions.filter((a) => a.key !== 'edit') : allBarActions;
+  const overflow = crowded ? allBarActions.filter((a) => a.key === 'edit') : [];
   const copy: BarAction = {
     key: 'copy',
     icon: 'copy-outline',
@@ -168,10 +171,10 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
     onPress: run(() => void actions.copyMessages(msgs)),
   };
   const menu: BarAction[] = !single
-    ? [copy, save]
+    ? [copy]
     : [
+        ...overflow,
         copy,
-        save,
         {
           key: 'pin',
           icon: single.pinnedAt ? 'bookmark' : 'bookmark-outline',
