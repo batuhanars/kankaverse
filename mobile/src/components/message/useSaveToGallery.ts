@@ -54,13 +54,8 @@ export function useGalleryDownload() {
         return false;
       }
       const url = await resolveUrl();
-      const dir = FileSystem.cacheDirectory;
-      if (!dir) throw new Error('no cache dir');
-      const dest = `${dir}${cacheName}`;
-      localUri = dest;
-      const result = await FileSystem.downloadAsync(url, dest);
-      if (result.status < 200 || result.status >= 300) throw new Error(`download ${result.status}`);
-      await MediaLibrary.saveToLibraryAsync(dest);
+      localUri = cachePath(cacheName);
+      await downloadToLibrary(url, localUri);
       Alert.alert(t('mobile.media.saved'));
       return true;
     } catch (e) {
@@ -76,6 +71,61 @@ export function useGalleryDownload() {
   }, []);
 
   return { run, saving };
+}
+
+/** Galeriye kaydedilebilen ek: görsel ya da video (galeri ses/belge tutmaz). */
+export const isGalleryMedia = (contentType: string) =>
+  contentType.startsWith('image/') || contentType.startsWith('video/');
+
+function cachePath(cacheName: string): string {
+  const dir = FileSystem.cacheDirectory;
+  if (!dir) throw new Error('no cache dir');
+  return `${dir}${cacheName}`;
+}
+
+/** Adresi önbelleğe indirir ve galeriye yazar; önbellek dosyasını çağıran siler. */
+async function downloadToLibrary(url: string, dest: string): Promise<void> {
+  const result = await FileSystem.downloadAsync(url, dest);
+  if (result.status < 200 || result.status >= 300) throw new Error(`download ${result.status}`);
+  await MediaLibrary.saveToLibraryAsync(dest);
+}
+
+/**
+ * 2026-11-29: seçim modundan (tek ya da çok mesaj) ekleri galeriye kaydet. İzin bir kez istenir, ekler sırayla iner
+ * (her biri taze adresle, kapılar sunucuda); sonuç tek bildirimle söylenir. Çağıran yalnız galeri medyasını verir.
+ */
+export function useSaveManyToGallery() {
+  const busyRef = useRef(false);
+
+  return useCallback(async (targets: SaveTarget[]) => {
+    if (busyRef.current || targets.length === 0) return;
+    busyRef.current = true;
+    try {
+      const permission = await MediaLibrary.requestPermissionsAsync(true);
+      if (!permission.granted) {
+        Alert.alert(t('mobile.media.permissionDenied'));
+        return;
+      }
+      let saved = 0;
+      for (const target of targets) {
+        let dest: string | null = null;
+        try {
+          dest = cachePath(`kv-save-${target.id}.${extensionFor(target)}`);
+          await downloadToLibrary((await attachmentsApi.getUrl(target.id)).url, dest);
+          saved++;
+        } catch {
+          // Tek ekin hatası diğerlerini durdurmaz; sonuç sayıyla söylenir.
+        } finally {
+          if (dest) await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+        }
+      }
+      if (targets.length === 1) Alert.alert(t(saved ? 'mobile.media.saved' : 'mobile.media.saveFailed'));
+      else if (saved === targets.length) Alert.alert(t('select.savedCount', { n: saved }));
+      else Alert.alert(t('select.savedPartial', { n: saved, total: targets.length }));
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
 }
 
 /**

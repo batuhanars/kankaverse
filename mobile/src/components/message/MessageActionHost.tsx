@@ -2,8 +2,9 @@ import { ForwardMessageModal } from './ForwardMessageModal';
 import { EmojiGifSheet } from './EmojiGifSheet';
 import { ReactionsSheet } from './ReactionsSheet';
 import { QuickReactionStrip } from './QuickReactionStrip';
+import { isGalleryMedia, useSaveManyToGallery } from './useSaveToGallery';
 import { SelectionHeaderLeft, SelectionHeaderRight, SelectionHeaderTitle, type BarAction } from './SelectionBar';
-import type { MessageAuthorDto, MessageDto } from '@/api/messages';
+import { ScanStatus, type MessageAuthorDto, type MessageDto } from '@/api/messages';
 import { recordEmojiUse } from '@/utils/recentEmojis';
 import { canReportMessage } from '@/utils/reportPayload';
 import { useAuthStore } from '@/stores/auth';
@@ -98,6 +99,7 @@ interface BarProps {
 export function useSelectionHeader({ actions, selection, readOnly = false, onReply, onEdit, canPin, canDeleteOthers }: BarProps) {
   const myId = useAuthStore((s) => s.user?.id);
   const openReport = useReportStore((s) => s.openReport);
+  const saveMany = useSaveManyToGallery();
   const msgs = selection.selected;
   const single = msgs.length === 1 ? msgs[0] : null;
   const isMine = (m: MessageDto) => m.author.id === myId;
@@ -147,6 +149,17 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
     },
   ];
 
+  // Seçilen mesajlardaki temiz görsel/videolar (taranan ya da engelli ek kaydedilmez; sunucu yine denetler).
+  const media = msgs.flatMap((m) =>
+    (m.attachments ?? []).filter((a) => a.scanStatus === ScanStatus.CLEAN && isGalleryMedia(a.contentType)),
+  );
+  const save: BarAction = {
+    key: 'save',
+    icon: 'download-outline',
+    label: t('mobile.media.save'),
+    show: media.length > 0,
+    onPress: run(() => void saveMany(media)),
+  };
   const copy: BarAction = {
     key: 'copy',
     icon: 'copy-outline',
@@ -155,9 +168,10 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
     onPress: run(() => void actions.copyMessages(msgs)),
   };
   const menu: BarAction[] = !single
-    ? [copy]
+    ? [copy, save]
     : [
         copy,
+        save,
         {
           key: 'pin',
           icon: single.pinnedAt ? 'bookmark' : 'bookmark-outline',
