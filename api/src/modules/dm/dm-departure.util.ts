@@ -34,7 +34,7 @@ export function departureUpsertOp(
 
 const LAST_MESSAGE_INCLUDE = {
   author: { select: { id: true, username: true, avatarUrl: true } },
-  attachments: { select: { contentType: true } },
+  attachments: { select: { contentType: true, filename: true, waveform: true } },
 } as const;
 
 /**

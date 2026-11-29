@@ -24,10 +24,12 @@ import { attachmentsApi } from '@/api/attachments';
  * (`attachmentDraft.ts`), bu listeden geçmez. Belge seçicisi videoyu `video/*` ile ayrıca gösterir.
  */
 export const ALLOWED_ATTACHMENT_TYPES = [
-  // Ses dosyası (müzik, kayıt). Sunucu bu üçünü kabul ediyor; wav/ogg/aac sunucuda yok.
+  // Ses dosyası (müzik, kayıt). Sunucunun listesiyle aynı; ogg sunucuda yok.
   'audio/mpeg',
   'audio/mp4',
   'audio/webm',
+  'audio/wav',
+  'audio/aac',
   'image/png',
   'image/jpeg',
   'image/gif',
@@ -113,6 +115,9 @@ const EXTENSION_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   weba: 'audio/webm',
+  // Android wav'ı çoğu zaman `audio/x-wav`, aac'yi `audio/x-aac` bildiriyor: uzantıdan düşer.
+  wav: 'audio/wav',
+  aac: 'audio/aac',
 };
 
 /** Belge seçicisinden gelen dosya video mu (tür ya da uzantı)? Video sıkıştırma hattına gider. */

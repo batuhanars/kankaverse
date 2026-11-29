@@ -367,6 +367,8 @@ describe('AttachmentsService.presign — allowlist kapsamı', () => {
     'audio/mp4',
     'audio/webm',
     'audio/mpeg',
+    'audio/wav',
+    'audio/aac',
     'video/mp4',
     'video/webm',
   ];

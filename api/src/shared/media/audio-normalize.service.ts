@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { mkdtemp, readFile, rm, stat } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { isVoiceNote, type PreviewAttachment } from '../../common/utils/attachment-preview.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import {
@@ -43,10 +44,13 @@ export class AudioNormalizeService {
     this.chain = this.chain.then(() => this.normalize(attachmentId));
   }
 
-  /** Mesajdaki ses eklerini sıraya alır (yalnız normalize edilebilir türler). */
-  enqueueFromMessage(message: { attachments?: { id: string; contentType: string }[] }): void {
+  /**
+   * Mesajdaki SESLİ MESAJLARI sıraya alır (yalnız normalize edilebilir türler). Yüklenen ses dosyası (müzik,
+   * kayıt) eşitlenmez: 64k'ya yeniden kodlama aslını bozardı (2026-11-29).
+   */
+  enqueueFromMessage(message: { attachments?: (PreviewAttachment & { id: string })[] }): void {
     for (const a of message.attachments ?? []) {
-      if (isNormalizableAudio(a.contentType)) this.enqueue(a.id);
+      if (isNormalizableAudio(a.contentType) && isVoiceNote(a)) this.enqueue(a.id);
     }
   }
 
@@ -60,6 +64,8 @@ export class AudioNormalizeService {
           id: true,
           storageKey: true,
           contentType: true,
+          filename: true,
+          waveform: true,
           scanStatus: true,
           messageId: true,
           audioNormalizedAt: true,
@@ -69,6 +75,7 @@ export class AudioNormalizeService {
       if (
         !att ||
         !isNormalizableAudio(att.contentType) ||
+        !isVoiceNote(att) ||
         att.scanStatus !== 'CLEAN' ||
         !att.messageId ||
         !att.message ||

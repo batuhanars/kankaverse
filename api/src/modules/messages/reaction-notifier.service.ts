@@ -41,7 +41,7 @@ export class ReactionNotifierService {
         webhookId: true,
         content: true,
         deletedAt: true,
-        attachments: { select: { contentType: true } },
+        attachments: { select: { contentType: true, filename: true, waveform: true } },
       },
     });
     // Yazar = tepki veren; silinmiş mesaj; webhook mesajı → bildirim yok.

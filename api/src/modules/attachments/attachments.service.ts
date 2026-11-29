@@ -40,10 +40,12 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'image/webp',
   // Belge
   'application/pdf',
-  // Ses: sesli mesaj (M6b) + yüklenen ses dosyası
+  // Ses: sesli mesaj (M6b) + yüklenen ses dosyası (wav/aac 2026-11-29; ses eşitleme bu ikisine uygulanmaz)
   'audio/mp4',
   'audio/webm',
   'audio/mpeg',
+  'audio/wav',
+  'audio/aac',
   // Video (M6c): quicktime/mov BİLEREK yok (Chrome HEVC .mov oynatamaz; mobil sıkıştırıcı mp4 üretir)
   'video/mp4',
   'video/webm',

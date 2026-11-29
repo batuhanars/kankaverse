@@ -892,17 +892,15 @@ describe('MessagesGateway.notifyDmActivity — push (M3 §2.6)', () => {
     });
 
     it('şifreli + ses/video/dosya etiketleri', async () => {
-      for (const [ct, label] of [
-        ['audio/ogg', '🎤 Sesli mesaj'],
-        ['video/mp4', '🎥 Video'],
-        ['application/pdf', '📎 Dosya'],
-      ]) {
+      for (const [att, label] of [
+        [{ contentType: 'audio/ogg', waveform: 'x' }, '🎤 Sesli mesaj'],
+        [{ contentType: 'audio/mpeg', filename: 'sarki.mp3' }, '🎵 Ses dosyası'],
+        [{ contentType: 'video/mp4' }, '🎥 Video'],
+        [{ contentType: 'application/pdf' }, '📎 Dosya'],
+      ] as const) {
         pushSendToUsersMock.mockClear();
         setup(true);
-        await gateway.notifyDmActivity(
-          DM_CHANNEL_ID,
-          encDto({ attachments: [{ contentType: ct }] }),
-        );
+        await gateway.notifyDmActivity(DM_CHANNEL_ID, encDto({ attachments: [att] }));
         expect(pushSendToUsersMock.mock.calls[0][1].v2.text).toBe(label);
       }
     });

@@ -983,7 +983,13 @@ describe('DmService — C9 Mesaj İstekleri', () => {
         createdAt: now,
         dmRequester: { id: TARGET, username: 'isteyen', avatarUrl: null },
         members: [],
-        messages: [{ content: '', createdAt: now, attachments: [{ contentType: 'audio/mp4' }] }],
+        messages: [
+          {
+            content: '',
+            createdAt: now,
+            attachments: [{ contentType: 'audio/mp4', waveform: 'x' }],
+          },
+        ],
       },
     ]);
 

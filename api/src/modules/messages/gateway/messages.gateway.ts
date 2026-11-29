@@ -1,4 +1,7 @@
-import { previewFromAttachments } from '../../../common/utils/attachment-preview.util';
+import {
+  previewFromAttachments,
+  type PreviewAttachment,
+} from '../../../common/utils/attachment-preview.util';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -901,13 +904,11 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     // Şifreli mesajda düz içerik ASLA kullanılmaz (boş verilir); yalnız ek TÜRÜ etiketi (📷/🎥/🎤/📎) çıkar,
     // ek yoksa genel metin.
     const content = encrypted
-      ? previewFromAttachments(
-          '',
-          messageDto['attachments'] as { contentType: string }[] | undefined,
-        ) || E2EE_PUSH_GENERIC_TEXT
+      ? previewFromAttachments('', messageDto['attachments'] as PreviewAttachment[] | undefined) ||
+        E2EE_PUSH_GENERIC_TEXT
       : previewFromAttachments(
           rawContent,
-          messageDto['attachments'] as { contentType: string }[] | undefined,
+          messageDto['attachments'] as PreviewAttachment[] | undefined,
         ) || '[dosya]';
 
     const payload = {
@@ -1299,7 +1300,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     const content =
       previewFromAttachments(
         rawContent,
-        messageDto['attachments'] as { contentType: string }[] | undefined,
+        messageDto['attachments'] as PreviewAttachment[] | undefined,
       ) || '[dosya]';
     const preview = await this.resolveMentionPreview(content, guildId);
     // Hangi ortamdan geldiği başlıkta da yazsın: "#genel · Ortam Adı" (simgesi olmayan ortam için şart).

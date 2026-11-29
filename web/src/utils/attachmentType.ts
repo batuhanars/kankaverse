@@ -32,10 +32,12 @@ const ALLOWED = new Set([
   'application/x-7z-compressed',
   'video/mp4',
   'video/webm',
-  // Ses dosyası (müzik, kayıt). Sunucu bu üçünü kabul ediyor; wav/ogg/aac sunucuda yok.
+  // Ses dosyası (müzik, kayıt). Sunucunun listesiyle aynı; ogg sunucuda yok.
   'audio/mpeg',
   'audio/mp4',
   'audio/webm',
+  'audio/wav',
+  'audio/aac',
 ])
 
 /** Uzantı → kanonik tür. log/yml/yaml/ini düz metin, ayrı bir türe ihtiyaçları yok. */
@@ -63,6 +65,9 @@ const BY_EXTENSION: Record<string, string> = {
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   weba: 'audio/webm',
+  // Tarayıcılar wav'ı `audio/x-wav` ya da `audio/wave`, aac'yi `audio/x-aac` bildirebiliyor: uzantıdan düşer.
+  wav: 'audio/wav',
+  aac: 'audio/aac',
 }
 
 /**

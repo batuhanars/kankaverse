@@ -211,7 +211,7 @@ export class DmService {
               include: {
                 author: { select: { id: true, username: true, avatarUrl: true } },
                 // Ek-yalnız önizleme için yalnız tür (son mesajın ekleri)
-                attachments: { select: { contentType: true } },
+                attachments: { select: { contentType: true, filename: true, waveform: true } },
               },
             },
           },
@@ -884,7 +884,7 @@ export class DmService {
       orderBy: { createdAt: 'desc' },
       include: {
         author: { select: { id: true, username: true, avatarUrl: true } },
-        attachments: { select: { contentType: true } },
+        attachments: { select: { contentType: true, filename: true, waveform: true } },
       },
     });
   }
@@ -1259,7 +1259,7 @@ export class DmService {
         include: {
           author: { select: { id: true, username: true, avatarUrl: true } },
           // Ek-yalnız önizleme için yalnız tür (son mesajın ekleri)
-          attachments: { select: { contentType: true } },
+          attachments: { select: { contentType: true, filename: true, waveform: true } },
         },
       }),
       // G3: selfBlocked = yalnız "ben onu engelledim"
@@ -1390,7 +1390,7 @@ export class DmService {
             content: true,
             encrypted: true,
             createdAt: true,
-            attachments: { select: { contentType: true } },
+            attachments: { select: { contentType: true, filename: true, waveform: true } },
           },
         },
       },

@@ -14,6 +14,8 @@ const CLEAN_ATT = {
   id: 'a1',
   storageKey: 'attachments/a1.m4a',
   contentType: 'audio/mp4',
+  filename: 'sesli-mesaj-1.m4a',
+  waveform: 'x',
   scanStatus: 'CLEAN',
   messageId: 'm1',
   audioNormalizedAt: null,
@@ -100,6 +102,7 @@ describe('AudioNormalizeService.normalize (C32)', () => {
 
   it.each([
     ['audio olmayan', { ...CLEAN_ATT, contentType: 'image/png' }],
+    ['yüklenen ses dosyası', { ...CLEAN_ATT, filename: 'sarki.m4a', waveform: null }],
     ['CLEAN olmayan', { ...CLEAN_ATT, scanStatus: 'PENDING' }],
     ['mesajsız', { ...CLEAN_ATT, messageId: null }],
     ['silinmiş mesajdaki', { ...CLEAN_ATT, message: { deletedAt: new Date() } }],
@@ -149,12 +152,13 @@ describe('AudioNormalizeService.normalize (C32)', () => {
     expect(order).toEqual(['start:x1', 'end:x1', 'start:x2', 'end:x2']);
   });
 
-  it('enqueueFromMessage yalnız ses eklerini sıraya alır', () => {
+  it('enqueueFromMessage yalnız sesli mesajları sıraya alır (ses dosyası eşitlenmez)', () => {
     const { service } = setup();
     const spy = jest.spyOn(service, 'enqueue').mockImplementation(() => undefined);
     service.enqueueFromMessage({
       attachments: [
-        { id: 'a', contentType: 'audio/webm' },
+        { id: 'a', contentType: 'audio/webm', waveform: 'x' },
+        { id: 'd', contentType: 'audio/mpeg', filename: 'sarki.mp3' },
         { id: 'b', contentType: 'image/png' },
         { id: 'c', contentType: 'video/mp4' },
       ],

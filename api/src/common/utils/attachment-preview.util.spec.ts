@@ -7,7 +7,10 @@ describe('previewFromAttachments', () => {
 
   it('boş içerik + ses → 🎤 Sesli mesaj (görselden önce)', () => {
     expect(
-      previewFromAttachments('  ', [{ contentType: 'image/png' }, { contentType: 'audio/webm' }]),
+      previewFromAttachments('  ', [
+        { contentType: 'image/png' },
+        { contentType: 'audio/webm', waveform: 'x' },
+      ]),
     ).toBe('🎤 Sesli mesaj');
   });
 
@@ -16,8 +19,23 @@ describe('previewFromAttachments', () => {
       previewFromAttachments('', [{ contentType: 'image/png' }, { contentType: 'video/mp4' }]),
     ).toBe('🎥 Video');
     expect(
-      previewFromAttachments('', [{ contentType: 'video/mp4' }, { contentType: 'audio/mp4' }]),
+      previewFromAttachments('', [
+        { contentType: 'video/mp4' },
+        { contentType: 'audio/mp4', filename: 'sesli-mesaj-1.m4a' },
+      ]),
     ).toBe('🎤 Sesli mesaj');
+  });
+
+  it('boş içerik + yüklenen ses dosyası → 🎵 Ses dosyası (görselden sonra)', () => {
+    expect(previewFromAttachments('', [{ contentType: 'audio/mpeg', filename: 'sarki.mp3' }])).toBe(
+      '🎵 Ses dosyası',
+    );
+    expect(
+      previewFromAttachments('', [
+        { contentType: 'audio/mpeg', filename: 'sarki.mp3' },
+        { contentType: 'image/png', filename: 'a.png' },
+      ]),
+    ).toBe('📷 Görsel');
   });
 
   it('boş içerik + görsel → 📷 Görsel', () => {
