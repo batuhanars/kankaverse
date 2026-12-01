@@ -38,8 +38,19 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'image/jpeg',
   'image/gif',
   'image/webp',
-  // Belge
+  // Belge. Office/OpenDocument 2026-12-01 (sahip: docx gönderilemiyordu). Makrolu türevler
+  // (docm/xlsm/pptm, application/vnd.ms-*.macroEnabled.12) BİLEREK yok.
   'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+  'application/rtf',
   // Ses: sesli mesaj (M6b) + yüklenen ses dosyası (wav/aac 2026-11-29; ses eşitleme bu ikisine uygulanmaz)
   'audio/mp4',
   'audio/webm',

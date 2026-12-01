@@ -357,6 +357,16 @@ describe('AttachmentsService.presign — allowlist kapsamı', () => {
     'image/gif',
     'image/webp',
     'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.oasis.opendocument.text',
+    'application/vnd.oasis.opendocument.spreadsheet',
+    'application/vnd.oasis.opendocument.presentation',
+    'application/rtf',
     'text/plain',
     'text/markdown',
     'text/csv',
@@ -382,6 +392,15 @@ describe('AttachmentsService.presign — allowlist kapsamı', () => {
 
   it('contentType "video/quicktime" → UNSUPPORTED_TYPE', async () => {
     const dto: PresignAttachmentDto = { filename: 'f', contentType: 'video/quicktime', size: 100 };
+    await expect(service.presign(USER_ID, dto)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('makrolu Office (docm) → UNSUPPORTED_TYPE', async () => {
+    const dto: PresignAttachmentDto = {
+      filename: 'f.docm',
+      contentType: 'application/vnd.ms-word.document.macroEnabled.12',
+      size: 100,
+    };
     await expect(service.presign(USER_ID, dto)).rejects.toBeInstanceOf(BadRequestException);
   });
 
