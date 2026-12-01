@@ -1,5 +1,4 @@
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import type { AttachmentDto } from '@/api/messages';
 import { AttachmentView } from '../AttachmentView';
 import { useChannelSearchTab } from '@/hooks/useChannelSearchTab';
@@ -12,17 +11,6 @@ interface Row {
   messageId: string;
 }
 
-/**
- * Ek dosya türüne göre kaba ikon eşlemesi — sunucu tür-özel bir ikon döndürmüyor, `contentType`
- * ön ekinden çıkarılıyor. Kapsam bilinçli dar: her MIME için ayrı ikon değil, birkaç geniş kategori.
- */
-function iconFor(contentType: string): keyof typeof Ionicons.glyphMap {
-  if (contentType.startsWith('audio/')) return 'musical-notes-outline';
-  if (contentType === 'application/pdf') return 'document-text-outline';
-  if (contentType.includes('zip') || contentType.includes('compressed')) return 'archive-outline';
-  return 'document-outline';
-}
-
 interface Props {
   channelId: string;
   onOpenMessage: (messageId: string) => void;
@@ -30,7 +18,7 @@ interface Props {
 
 /**
  * Sprint M2c contract §4.3 — "Dosyalar" sekmesi: `has=file` (§2'de daraltıldı — artık yalnız
- * medya-DIŞI ekler). Ek listesi: tür ikonu + `AttachmentView` (dosya adı + boyut + scanStatus,
+ * medya-DIŞI ekler). Ek listesi: `AttachmentView` (tür ikonu + dosya adı + boyut + scanStatus,
  * ikinci kez yazılmadı — T&S kapısı tek yerde).
  *
  * Client-side ek filtresi (image/video hariç tutma) sunucunun `has=file` tanımıyla BİREBİR aynı
@@ -59,7 +47,7 @@ export function ChannelFilesTab({ channelId, onOpenMessage }: Props) {
       contentContainerStyle={styles.list}
       renderItem={({ item }) => (
         <Pressable onPress={() => onOpenMessage(item.messageId)} style={styles.row}>
-          <Ionicons name={iconFor(item.attachment.contentType)} size={20} color={theme.colors.textMuted} />
+          {/* Tür ikonu artık kartın kendi içinde (AttachmentView, 2026-12-01). */}
           <View style={styles.attachmentWrap}>
             <AttachmentView attachment={item.attachment} />
           </View>

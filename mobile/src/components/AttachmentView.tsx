@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import type { GestureType } from 'react-native-gesture-handler';
 import * as WebBrowser from 'expo-web-browser';
+import { Ionicons } from '@expo/vector-icons';
 import { ImageViewer } from './ImageViewer';
 import { MediaPressable } from './message/MediaPressable';
 import { VoicePlayer } from './message/VoicePlayer';
@@ -278,20 +279,35 @@ export function AttachmentView({
     return <VideoCard attachment={attachment} doubleTap={doubleTap} />;
   }
 
-  // Görsel değil — dosya adı rozeti. CLEAN ise dokununca sistemde açılır.
+  // Görsel değil — dosya kartı: tür ikonu + ad + "DOCX · 489.1 KB". CLEAN ise dokununca sistemde açılır.
+  // Sahip 2026-12-01: kart eskiden yalnız ad + boyuttu ve zemini karşı baloncukla aynı renkti
+  // (`bgElevated`), dosya olduğu anlaşılmıyordu. Zemin artık baloncuktan ayrışan ince bir katman.
   const canOpen = interactive && isClean;
+  const kind = fileKind(attachment);
+  const ext = fileExtension(attachment.filename);
+  const tint = isMine ? theme.colors.bubbleOwn : KIND_COLOR[kind];
+  const status = isPending ? t('attachment.processing') : isFlagged ? t('attachment.blocked') : null;
+  const meta = status ?? [ext, formatBytes(attachment.size)].filter(Boolean).join(' · ');
   const badge = (
     <View style={[styles.fileBadge, canOpen && styles.fileBadgeTouch]}>
-      <Text style={styles.fileName} numberOfLines={1}>
-        {attachment.filename}
-      </Text>
-      {opening ? (
-        <ActivityIndicator size="small" color={theme.colors.textMuted} />
-      ) : (
-        <Text style={styles.fileMeta}>
-          {isPending ? t('attachment.processing') : isFlagged ? t('attachment.blocked') : formatBytes(attachment.size)}
+      <View style={[styles.fileIcon, { backgroundColor: isMine ? theme.colors.textPrimary : `${tint}26` }]}>
+        <Ionicons name={KIND_ICON[kind]} size={22} color={tint} />
+      </View>
+      <View style={styles.fileText}>
+        <Text style={styles.fileName} numberOfLines={2}>
+          {attachment.filename}
         </Text>
-      )}
+        <Text style={[styles.fileMeta, isMine && styles.fileMetaMine]}>{meta}</Text>
+      </View>
+      {opening ? (
+        <ActivityIndicator size="small" color={isMine ? theme.colors.textPrimary : theme.colors.accent500} />
+      ) : canOpen ? (
+        <Ionicons
+          name="download-outline"
+          size={20}
+          color={isMine ? theme.colors.textPrimary : theme.colors.accent500}
+        />
+      ) : null}
     </View>
   );
 
@@ -312,6 +328,67 @@ export function AttachmentView({
       {openError ? <Text style={styles.openError}>{openError}</Text> : null}
     </View>
   );
+}
+
+/**
+ * Dosya kartının tür ailesi. Her MIME için ayrı ikon değil, göze tanıdık birkaç aile; renkler web'in
+ * dosya kartıyla aynı mantık (PDF kırmızı, belge mavi), yeni aileler mevcut semantik token'lardan.
+ */
+type FileKind = 'pdf' | 'doc' | 'sheet' | 'slides' | 'archive' | 'audio' | 'text' | 'other';
+
+const KIND_ICON: Record<FileKind, keyof typeof Ionicons.glyphMap> = {
+  pdf: 'document-text',
+  doc: 'document-text',
+  sheet: 'grid',
+  slides: 'easel',
+  archive: 'archive',
+  audio: 'musical-notes',
+  text: 'reader',
+  other: 'document',
+};
+
+const KIND_COLOR: Record<FileKind, string> = {
+  pdf: theme.colors.danger,
+  doc: theme.colors.info,
+  sheet: theme.colors.success,
+  slides: theme.colors.warning,
+  archive: theme.colors.textSecondary,
+  audio: theme.colors.accent500,
+  text: theme.colors.textSecondary,
+  other: theme.colors.accent500,
+};
+
+const EXT_KIND: Record<string, FileKind> = {
+  pdf: 'pdf',
+  doc: 'doc',
+  docx: 'doc',
+  odt: 'doc',
+  rtf: 'doc',
+  xls: 'sheet',
+  xlsx: 'sheet',
+  ods: 'sheet',
+  csv: 'sheet',
+  ppt: 'slides',
+  pptx: 'slides',
+  odp: 'slides',
+  zip: 'archive',
+  rar: 'archive',
+  '7z': 'archive',
+};
+
+function fileExtension(filename: string): string {
+  const dot = filename.lastIndexOf('.');
+  if (dot <= 0 || dot === filename.length - 1) return '';
+  const ext = filename.slice(dot + 1);
+  return ext.length <= 5 ? ext.toUpperCase() : '';
+}
+
+function fileKind(attachment: AttachmentDto): FileKind {
+  const byExt = EXT_KIND[fileExtension(attachment.filename).toLowerCase()];
+  if (byExt) return byExt;
+  if (attachment.contentType.startsWith('audio/')) return 'audio';
+  if (attachment.contentType.startsWith('text/')) return 'text';
+  return 'other';
 }
 
 function formatBytes(bytes: number): string {
@@ -346,27 +423,44 @@ const styles = StyleSheet.create({
     marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.bgElevated,
-    maxWidth: 260,
+    gap: 10,
+    padding: 8,
+    paddingRight: 12,
+    borderRadius: theme.radius.md,
+    // Baloncuğun içinde (karşı taraf `bgElevated`, kendi `bubbleOwn`) ayrışsın diye düz renk değil,
+    // her iki zemini de hafifçe açan yarı saydam katman.
+    backgroundColor: theme.colors.borderStrong,
+    width: 260,
+    maxWidth: '100%',
   },
   /** Dokunulabilir hâlde 44dp hedef; salt-gösterim hâlinde rozet eskisi gibi ince kalır. */
   fileBadgeTouch: {
     minHeight: theme.layout.inputMinHeight,
   },
+  fileIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: theme.radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   fileName: {
     color: theme.colors.textPrimary,
     fontSize: theme.fontSize.sm,
     fontWeight: '500',
-    flexShrink: 1,
   },
   fileMeta: {
     color: theme.colors.textMuted,
     fontSize: theme.fontSize.xs,
+  },
+  // Kor zeminde soluk metin okunmuyor (bkz. tokens.ts bubbleOwn notu) → ikincil metin textBody.
+  fileMetaMine: {
+    color: theme.colors.textBody,
   },
   openError: {
     marginTop: 4,
