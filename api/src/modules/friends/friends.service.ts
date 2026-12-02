@@ -92,11 +92,11 @@ export class FriendsService {
     switch (reason) {
       case 'CANNOT_FRIEND_SELF':
         throw new BadRequestException({
-          message: 'Kendinize arkadaşlık isteği gönderemezsiniz.',
+          message: 'Kendinize kankalık isteği gönderemezsiniz.',
           error: 'CANNOT_FRIEND_SELF',
         });
       case 'ALREADY_FRIENDS':
-        throw new ConflictException({ message: 'Zaten arkadaşsınız.', error: 'ALREADY_FRIENDS' });
+        throw new ConflictException({ message: 'Zaten kankasınız.', error: 'ALREADY_FRIENDS' });
       case 'REQUEST_EXISTS':
         throw new ConflictException({
           message: 'Bekleyen bir istek zaten mevcut.',
@@ -335,7 +335,7 @@ export class FriendsService {
     });
     if (!friendship) {
       throw new NotFoundException({
-        message: 'Arkadaşlık bulunamadı.',
+        message: 'Kankalık bulunamadı.',
         error: 'FRIENDSHIP_NOT_FOUND',
       });
     }

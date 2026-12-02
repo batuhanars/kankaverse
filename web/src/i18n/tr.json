@@ -697,7 +697,7 @@
     "title": "Üye Davet Et",
     "linkLabel": "Davet Linki",
     "friendsLabel": "Kankaların",
-    "searchPlaceholder": "Arkadaşlarını ara",
+    "searchPlaceholder": "Kankalarını ara",
     "noResults": "Sonuç yok.",
     "inviteButton": "Davet Et",
     "invited": "Davet Edildi ✓",
@@ -2605,7 +2605,7 @@
       "pause": "Duraklat",
       "seek": "Konum",
       "guildAloneTitle": "Bu kanalda ilk sensin.",
-      "guildAloneSubtitle": "Arkadaşların katıldığında burada görünecekler."
+      "guildAloneSubtitle": "Kankaların katıldığında burada görünecekler."
     },
     "attachment": {
       "viewImage": "Görseli büyüt",
@@ -2885,7 +2885,7 @@
       "ringAction": "Çaldır",
       "ringRateLimited": "Az önce çaldırdın, biraz bekle.",
       "ringForbidden": "Bu kişiyi şu anda çaldıramıyorsun.",
-      "inviteFriendRow": "Bir arkadaşını davet et"
+      "inviteFriendRow": "Bir kankanı davet et"
     }
   }
 }
