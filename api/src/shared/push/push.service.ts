@@ -11,7 +11,9 @@ import {
   CallEndReason,
   V2CallEndData,
   V2MessageData,
+  V2MessageDeletedData,
   V2ReadData,
+  V2_MESSAGE_DELETED_TTL_SECONDS,
   v2PendingKey,
 } from './push-v2';
 
@@ -246,6 +248,40 @@ export class PushService {
       }
     } catch (err) {
       this.logger.warn(`Okundu push'u başarısız: ${(err as Error).message}`);
+    }
+  }
+
+  /**
+   * C84 §2.1 — mesaj silindi: alıcıların YALNIZ v2 tokenlarına veri-yalnız `message_deleted`. v1 cihaz
+   * bildirimi FCM çizdiği için satır bazında geri çekilemez; onlara bir şey gitmez. Hata ana akışı bozmaz.
+   */
+  async sendMessageDeleted(
+    userIds: string[],
+    conversationId: string,
+    messageId: string,
+  ): Promise<void> {
+    if (!this.enabled || !this.v2Enabled) return;
+    const targets = [...new Set(userIds)].filter((id) => this.v2AllowedFor(id));
+    if (targets.length === 0) return;
+    try {
+      const tokens = await this.liveTokens({ userId: { in: targets }, format: 2 });
+      const data: V2MessageDeletedData = {
+        v: 2,
+        kind: 'message_deleted',
+        conversationId,
+        messageId,
+      };
+      const messages: ExpoMessage[] = tokens.map((t) => ({
+        to: t.token,
+        data,
+        priority: 'high' as const,
+        ttl: V2_MESSAGE_DELETED_TTL_SECONDS,
+      }));
+      for (const batch of chunk(messages, CHUNK_SIZE)) {
+        await this.sendBatch(batch);
+      }
+    } catch (err) {
+      this.logger.warn(`Silme push'u başarısız: ${(err as Error).message}`);
     }
   }
 

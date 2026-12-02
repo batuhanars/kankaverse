@@ -712,3 +712,56 @@ describe('PushService C53 sendCallV2 (grup)', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('PushService C84 sendMessageDeleted', () => {
+  const redisMock = { setMarker: jest.fn(), takeMarkers: jest.fn() };
+
+  function make(opts: { v2?: boolean; allow?: string[] } = {}) {
+    const values: Record<string, unknown> = {
+      expoPushEnabled: true,
+      pushV2Enabled: opts.v2 ?? false,
+      pushV2UserIds: opts.allow ?? [],
+    };
+    const config = { get: jest.fn((k: string) => values[k]) };
+    return new PushService(prismaMock as any, config as any, redisMock as any);
+  }
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    (global as any).fetch = jest.fn().mockResolvedValue({ ok: true, json: () => ({ data: [] }) });
+  });
+
+  it('yalnız v2 tokenlarına içeriksiz message_deleted gider (conversationId, channelId DEĞİL), ttl 1 gün', async () => {
+    prismaMock.pushToken.findMany.mockResolvedValue([
+      { token: 'ExponentPushToken[a]', userId: 'u2', format: 2 },
+    ]);
+    await make({ v2: true }).sendMessageDeleted(['u2'], 'dm-1', 'm-1');
+
+    expect(prismaMock.pushToken.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ format: 2 }) }),
+    );
+    const m = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)[0];
+    expect(m.data).toEqual({
+      v: 2,
+      kind: 'message_deleted',
+      conversationId: 'dm-1',
+      messageId: 'm-1',
+    });
+    expect(m.title).toBeUndefined();
+    expect(m.body).toBeUndefined();
+    expect(m.ttl).toBe(86400);
+  });
+
+  it('v2 bayrağı kapalı / izin listesi dışında → gönderim yok', async () => {
+    await make({ v2: false }).sendMessageDeleted(['u2'], 'dm-1', 'm-1');
+    await make({ v2: true, allow: ['x'] }).sendMessageDeleted(['u2'], 'dm-1', 'm-1');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('hata ana akışı bozmaz', async () => {
+    prismaMock.pushToken.findMany.mockRejectedValue(new Error('db'));
+    await expect(
+      make({ v2: true }).sendMessageDeleted(['u2'], 'dm-1', 'm-1'),
+    ).resolves.toBeUndefined();
+  });
+});

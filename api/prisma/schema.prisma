@@ -179,6 +179,7 @@ model User {
   webhooksCreated        Webhook[]
   externalAccounts       ExternalAccount[]
   streamAnnounceOptIns   StreamAnnounceOptIn[]
+  hiddenMessageTraces    HiddenMessageTrace[]
 }
 
 enum GameSource {
@@ -428,42 +429,44 @@ model VoiceMute {
 }
 
 model Message {
-  id               String            @id @default(cuid())
+  id               String               @id @default(cuid())
   channelId        String
-  channel          Channel           @relation(fields: [channelId], references: [id])
+  channel          Channel              @relation(fields: [channelId], references: [id])
   authorId         String
-  author           User              @relation(fields: [authorId], references: [id])
+  author           User                 @relation(fields: [authorId], references: [id])
   content          String
-  mentions         String[]          @default([]) // §2: bahsedilen + doğrulanmış userId listesi (tekilleştirilmiş, ≤10)
-  mentionsEveryone Boolean           @default(false) // @everyone toplu bahsetme (everyone rolü mentionable ise tüm üyelere bildirir)
+  mentions         String[]             @default([]) // §2: bahsedilen + doğrulanmış userId listesi (tekilleştirilmiş, ≤10)
+  mentionsEveryone Boolean              @default(false) // @everyone toplu bahsetme (everyone rolü mentionable ise tüm üyelere bildirir)
   // R15 — bahsedilen ROL id'leri (≤3, everyone rolü HARİÇ; o `mentionsEveryone`e yazılır).
   // 🔴 Üye id'leri AÇILMAZ: rol üyeliği sonradan değişir, mesaja gömülü üye listesi yanlış tarihe
   // donardı. Alıcı kümesi okuma anında çözülür (@everyone'da da aynı karar verilmişti).
-  mentionRoles     String[]          @default([])
+  mentionRoles     String[]             @default([])
   replyToId        String?
-  replyTo          Message?          @relation("MessageReply", fields: [replyToId], references: [id])
-  replies          Message[]         @relation("MessageReply")
+  replyTo          Message?             @relation("MessageReply", fields: [replyToId], references: [id])
+  replies          Message[]            @relation("MessageReply")
   editedAt         DateTime?
   deletedAt        DateTime?
   pinnedAt         DateTime? // null = sabit değil; dolu = sabitlenme zamanı
   pinnedById       String? // sabitleyen userId (scalar — FK/relation YOK, audit/görünüm için)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
   attachments      Attachment[]
   reactions        MessageReaction[]
   // C35: gelen webhook mesajı. authorId = webhook'u oluşturan üye (hesap verebilirlik insanda, §0.3);
   // görünen kimlik webhookName'den gelir. Normal mesajda üçü de null.
   webhookId        String?
-  webhook          Webhook?          @relation(fields: [webhookId], references: [id], onDelete: Restrict)
+  webhook          Webhook?             @relation(fields: [webhookId], references: [id], onDelete: Restrict)
   webhookName      String? // gönderim anındaki görünen ad (anlık görüntü; username mesaj başına ezilebilir)
   embeds           Json? // C35 §2.5: doğrulanmış embed listesi (yalnız izinli alanlar)
   // E1 (DM E2EE): şifreli mesajda content='' ve mentions=[]; ciphertext opak MLS uygulama mesajı.
-  encrypted        Boolean           @default(false)
+  encrypted        Boolean              @default(false)
   ciphertext       Bytes?
   senderDeviceId   String?
   // E4 (franking): şifreli mesajda gönderen taahhüdü = HMAC-SHA256(fk, canon), 32 bayt. Sunucu içeriği
   // görmeden saklar; şikâyette şikâyetçinin ilettiği içerik bununla doğrulanır. Şifresizde null.
   frankingTag      Bytes?
+  // C84 Rev.1: "Bu mesaj silindi" izini kendi ekranından kaldıranlar (yalnız izler; kişi başı)
+  hiddenTraces     HiddenMessageTrace[]
 
   @@index([channelId, createdAt])
   @@index([channelId, pinnedAt])
@@ -555,6 +558,19 @@ model StreamAnnounceOptIn {
   @@index([userId])
 }
 
+/// C84 Rev.1: kişi başı iz gizleme. Yalnız silinmiş (iz) DM/grup DM mesajı için yazılır; mesajın kendisi
+/// ve izi karşı tarafta durur. "Benden sil" normal mesajlarda YOK (sahip kararı).
+model HiddenMessageTrace {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, messageId])
+  @@index([messageId])
+}
+
 model MessageReaction {
   id        String   @id @default(cuid())
   messageId String
@@ -621,17 +637,17 @@ model UserBlock {
 }
 
 model ChannelMember {
-  id           String    @id @default(cuid())
-  channelId    String
-  channel      Channel   @relation(fields: [channelId], references: [id])
-  userId       String
-  user         User      @relation(fields: [userId], references: [id])
-  lastReadAt   DateTime?
-  clearedAt    DateTime? // G4: kullanıcı DM'i inbox'tan temizledi; mesaj KAYDEDILIR, bu tarihten öncesi gizlenir
-  lastReaction Json? // C46 §4b: {actorId, actorUsername, emoji, messageId, at}; DM liste satırı göstergesi
-  isAdmin      Boolean   @default(false) // GROUP_DM: kurucunun atadığı yönetici (1-1 DM ve ortamda hep false)
+  id            String    @id @default(cuid())
+  channelId     String
+  channel       Channel   @relation(fields: [channelId], references: [id])
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+  lastReadAt    DateTime?
+  clearedAt     DateTime? // G4: kullanıcı DM'i inbox'tan temizledi; mesaj KAYDEDILIR, bu tarihten öncesi gizlenir
+  lastReaction  Json? // C46 §4b: {actorId, actorUsername, emoji, messageId, at}; DM liste satırı göstergesi
+  isAdmin       Boolean   @default(false) // GROUP_DM: kurucunun atadığı yönetici (1-1 DM ve ortamda hep false)
   requestSeenAt DateTime? // C75 Rev.7: alıcı bu mesaj isteğinin detayını açtı. lastReadAt'ten AYRI: istek sahibine asla gitmez
-  createdAt    DateTime  @default(now())
+  createdAt     DateTime  @default(now())
 
   @@unique([channelId, userId])
   @@index([userId])

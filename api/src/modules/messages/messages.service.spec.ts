@@ -272,7 +272,7 @@ describe('MessagesService.findMessages', () => {
   // ─────────────────────────────────────────────────────────────────────────
   // TEST 4 — clearedAt YOK + before YOK → where'de createdAt hiç yok
   // ─────────────────────────────────────────────────────────────────────────
-  it('clearedAt YOK + before YOK → where.createdAt yok, yalnız channelId + deletedAt:null', async () => {
+  it('clearedAt YOK + before YOK → where.createdAt yok; DM olduğu için deletedAt süzgeci de yok (C84 iz)', async () => {
     membershipMock.requireChannelAccess.mockResolvedValue(DM_CHANNEL);
     prismaMock.channelMember.findUnique.mockResolvedValue({ clearedAt: null });
 
@@ -282,7 +282,7 @@ describe('MessagesService.findMessages', () => {
     const where = findManyCall.where;
 
     expect(where.channelId).toBe(CHANNEL_ID);
-    expect(where.deletedAt).toBeNull();
+    expect(where.deletedAt).toBeUndefined();
     expect(where.createdAt).toBeUndefined();
 
     // Ne findUnique'e gidildi ne de clearedAt için fazladan çağrı
@@ -1128,7 +1128,7 @@ describe('MessagesService.deleteMessage', () => {
         data: expect.objectContaining({ deletedAt: expect.any(Date) }),
       }),
     );
-    expect(result).toBeNull();
+    expect(result).toMatchObject({ tombstone: false }); // C84: ortam kanalında iz yok
   });
 
   // ─────────────────────────────────────────────────────────────────────────

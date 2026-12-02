@@ -42,6 +42,7 @@ import {
   groupEventCreateOp,
 } from './dm-group-event.util';
 import { seenReadersDecision } from './dm-seen.util';
+import { toLastMessageDto } from './dm-last-message.util';
 
 /**
  * 🫀 C12 §3.2 — okundu bilgisi görünürlük kararı. **T&S karar fonksiyonu (R7), satır satır insan
@@ -205,7 +206,8 @@ export class DmService {
               },
             },
             messages: {
-              where: { deletedAt: null },
+              // C84: silinmiş son mesaj da alınır (listede "Bu mesaj silindi"); kendi kaldırdığım iz hariç (Rev.1)
+              where: { hiddenTraces: { none: { userId } } },
               orderBy: { createdAt: 'desc' },
               take: 1,
               include: {
@@ -322,21 +324,7 @@ export class DmService {
               avatarAnimatedUrl: otherMember.user.avatarAnimatedUrl,
             }
           : null,
-        lastMessage: lastMsg
-          ? {
-              id: lastMsg.id,
-              channelId: lastMsg.channelId,
-              content: previewFromAttachments(lastMsg.content, lastMsg.attachments),
-              replyToId: lastMsg.replyToId,
-              ...(lastMsg.encrypted ? { encrypted: true } : {}),
-              author: {
-                id: lastMsg.author.id,
-                username: lastMsg.author.username,
-                avatarUrl: lastMsg.author.avatarUrl,
-              },
-              createdAt: lastMsg.createdAt.toISOString(),
-            }
-          : null,
+        lastMessage: toLastMessageDto(lastMsg),
         unread,
         lastReaction,
         canMessage,
@@ -369,7 +357,7 @@ export class DmService {
       const newest = m.channel.messages[0] ?? null;
       const lastMsg =
         newest && isHiddenBeforeJoin(newest, visibility)
-          ? await this.latestVisibleMessage(m.channel.id, visibility)
+          ? await this.latestVisibleMessage(m.channel.id, visibility, userId)
           : newest;
       const lastReaction = visibleLastReaction({
         raw: m.lastReaction,
@@ -421,21 +409,7 @@ export class DmService {
           avatarUrl: cm.user.avatarUrl,
           avatarAnimatedUrl: cm.user.avatarAnimatedUrl,
         })),
-        lastMessage: lastMsg
-          ? {
-              id: lastMsg.id,
-              channelId: lastMsg.channelId,
-              content: previewFromAttachments(lastMsg.content, lastMsg.attachments),
-              replyToId: lastMsg.replyToId,
-              ...(lastMsg.encrypted ? { encrypted: true } : {}),
-              author: {
-                id: lastMsg.author.id,
-                username: lastMsg.author.username,
-                avatarUrl: lastMsg.author.avatarUrl,
-              },
-              createdAt: lastMsg.createdAt.toISOString(),
-            }
-          : null,
+        lastMessage: toLastMessageDto(lastMsg),
         unread,
         lastReaction,
         receiptsEnabled: groupReceipt.visible,
@@ -878,9 +852,13 @@ export class DmService {
   }
 
   /** Grup listesinin son mesajı, katılım öncesi şifreli mesajlar hariç (nadir yol: en yeni mesaj gizliyse). */
-  private latestVisibleMessage(channelId: string, visibility: GroupVisibility) {
+  private latestVisibleMessage(channelId: string, visibility: GroupVisibility, userId: string) {
     return this.prisma.message.findFirst({
-      where: { channelId, deletedAt: null, ...preJoinEncryptedFilter(visibility) },
+      where: {
+        channelId,
+        hiddenTraces: { none: { userId } }, // C84 Rev.1: kendi kaldırdığım iz hariç
+        ...preJoinEncryptedFilter(visibility),
+      }, // C84: silinmiş dahil (iz)
       orderBy: { createdAt: 'desc' },
       include: {
         author: { select: { id: true, username: true, avatarUrl: true } },
@@ -1254,7 +1232,7 @@ export class DmService {
         },
       }),
       this.prisma.message.findFirst({
-        where: { channelId, deletedAt: null },
+        where: { channelId, hiddenTraces: { none: { userId } } }, // C84: silinmiş son mesaj da (iz), kendi kaldırdığım hariç
         orderBy: { createdAt: 'desc' },
         include: {
           author: { select: { id: true, username: true, avatarUrl: true } },
@@ -1327,21 +1305,7 @@ export class DmService {
         // C16: DM listesinde aktif sohbette ve hover'da canlanır
         avatarAnimatedUrl: otherUser.avatarAnimatedUrl ?? null,
       },
-      lastMessage: lastMsg
-        ? {
-            id: lastMsg.id,
-            channelId: lastMsg.channelId,
-            content: previewFromAttachments(lastMsg.content, lastMsg.attachments),
-            replyToId: lastMsg.replyToId,
-            ...(lastMsg.encrypted ? { encrypted: true } : {}),
-            author: {
-              id: lastMsg.author.id,
-              username: lastMsg.author.username,
-              avatarUrl: lastMsg.author.avatarUrl,
-            },
-            createdAt: lastMsg.createdAt.toISOString(),
-          }
-        : null,
+      lastMessage: toLastMessageDto(lastMsg),
       unread,
       canMessage,
       selfBlocked,

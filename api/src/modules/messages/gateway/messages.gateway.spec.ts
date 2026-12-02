@@ -84,10 +84,12 @@ const notificationsMock = {
 const pushSendToUsersMock = jest.fn();
 const pushSendCallEndMock = jest.fn();
 const pushSendCallV2Mock = jest.fn();
+const pushSendMessageDeletedMock = jest.fn();
 const pushMock = {
   sendToUsers: pushSendToUsersMock,
   sendCallEnd: pushSendCallEndMock,
   sendCallV2: pushSendCallV2Mock,
+  sendMessageDeleted: pushSendMessageDeletedMock,
 };
 
 // M5a §4.4 — voice:group_call_ring hedefin ODADA olup olmadığını burada sorar
@@ -2376,5 +2378,54 @@ describe('MessagesGateway grup arama push (C53 §2.5)', () => {
     const v2 = pushSendToUsersMock.mock.calls[0][1].v2;
     expect(v2.isGroup).toBe(false);
     expect(v2.groupName).toBeNull();
+  });
+});
+
+describe('MessagesGateway.broadcastMessageDelete (C84 §1.1)', () => {
+  let gateway: MessagesGateway;
+  const roomEmit = jest.fn();
+  const to = jest.fn();
+
+  beforeEach(() => {
+    resetMocks();
+    gateway = makeGateway();
+    to.mockReturnValue({ emit: roomEmit });
+    (gateway as unknown as { server: unknown }).server = { to };
+  });
+
+  it('DM (iz): odaya tombstone:true + her üyenin kendi odasına dm.message.deleted', async () => {
+    prismaMock.channelMember.findMany.mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }]);
+
+    await gateway.broadcastMessageDelete('dm1', 'm1', true, 'u1');
+
+    expect(to).toHaveBeenCalledWith('room:dm1');
+    expect(roomEmit).toHaveBeenCalledWith('message.deleted', {
+      messageId: 'm1',
+      channelId: 'dm1',
+      tombstone: true,
+    });
+    expect(emitToUserMock).toHaveBeenCalledWith('u1', 'dm.message.deleted', {
+      channelId: 'dm1',
+      messageId: 'm1',
+    });
+    expect(emitToUserMock).toHaveBeenCalledWith('u2', 'dm.message.deleted', {
+      channelId: 'dm1',
+      messageId: 'm1',
+    });
+    // §2.1: silme push'u yazar (u1) dışındakilere
+    expect(pushSendMessageDeletedMock).toHaveBeenCalledWith(['u2'], 'dm1', 'm1');
+  });
+
+  it('ortam (iz yok): yalnız oda yayını tombstone:false, üye sorgusu yok', async () => {
+    await gateway.broadcastMessageDelete('c1', 'm1', false, 'u1');
+
+    expect(roomEmit).toHaveBeenCalledWith('message.deleted', {
+      messageId: 'm1',
+      channelId: 'c1',
+      tombstone: false,
+    });
+    expect(prismaMock.channelMember.findMany).not.toHaveBeenCalled();
+    expect(emitToUserMock).not.toHaveBeenCalled();
+    expect(pushSendMessageDeletedMock).not.toHaveBeenCalled();
   });
 });

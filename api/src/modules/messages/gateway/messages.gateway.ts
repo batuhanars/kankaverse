@@ -826,8 +826,40 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     return members.map((m) => m.userId);
   }
 
-  broadcastMessageDelete(channelId: string, payload: { messageId: string; channelId: string }) {
-    this.server.to(`room:${channelId}`).emit('message.deleted', payload);
+  /**
+   * C84 §1.1: `tombstone` → istemci mesajı listeden çıkarmaz, iz hâline çevirir (DM/grup DM).
+   * DM'de ek olarak her üyenin kendi odasına `dm.message.deleted`: sohbet açık olmayan üyenin
+   * listesi de son mesajı "silindi" diye güncellesin (oda yayını yalnız sohbeti açık olana gider).
+   * `authorId`: silme push'u (§2.1) yazar dışındaki üyelere gider.
+   */
+  async broadcastMessageDelete(
+    channelId: string,
+    messageId: string,
+    tombstone: boolean,
+    authorId: string,
+  ) {
+    this.server
+      .to(`room:${channelId}`)
+      .emit('message.deleted', { messageId, channelId, tombstone });
+    if (!tombstone) return;
+    const members = await this.prisma.channelMember.findMany({
+      where: { channelId },
+      select: { userId: true },
+    });
+    for (const m of members) {
+      this.realtime.emitToUser(m.userId, 'dm.message.deleted', { channelId, messageId });
+    }
+    // C84 §2.1: telefondaki sohbet bildiriminden o satır çıksın. Yazara hiç bildirim gitmemişti, ona yok.
+    await this.push.sendMessageDeleted(
+      members.map((m) => m.userId).filter((id) => id !== authorId),
+      channelId,
+      messageId,
+    );
+  }
+
+  /** C84 Rev.1: iz yalnız bu kişiden kalktı; yalnız onun cihazlarına söylenir. */
+  notifyTraceHidden(userId: string, channelId: string, messageId: string) {
+    this.realtime.emitToUser(userId, 'message.trace.hidden', { channelId, messageId });
   }
 
   broadcastReaction(

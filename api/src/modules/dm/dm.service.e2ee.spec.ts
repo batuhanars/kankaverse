@@ -246,8 +246,8 @@ describe('DmService.getDmChannels: katılım öncesi şifreli mesaj listede/okun
     const [row] = await service.getDmChannels('new-user');
 
     expect(prisma.message.findFirst.mock.calls[0][0].where).toEqual({
-      channelId: GROUP,
-      deletedAt: null,
+      channelId: GROUP, // C84: silinmiş son mesaj da seçilir (iz)
+      hiddenTraces: { none: { userId: 'new-user' } }, // C84 Rev.1
       NOT: { encrypted: true, createdAt: { lt: JOINED } },
     });
     expect(row.lastMessage).toBeNull();

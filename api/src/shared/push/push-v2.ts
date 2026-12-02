@@ -52,6 +52,20 @@ export interface V2ReadData {
   conversationIds: string[];
 }
 
+/**
+ * C84 §2.1 — DM/grup DM'de mesaj silindi: telefon o satırı sohbet bildiriminden çıkarır, başka satır
+ * kalmazsa bildirimi kapatır. Anahtar `conversationId` (asla `channelId`, bkz. V2CallData notu). İçerik yok.
+ */
+export interface V2MessageDeletedData {
+  v: 2;
+  kind: 'message_deleted';
+  conversationId: string;
+  messageId: string;
+}
+
+/** Silme push'u ömrü: çevrimdışı telefon bir gün içinde dönerse yine bildirimi temizlesin. */
+export const V2_MESSAGE_DELETED_TTL_SECONDS = 24 * 60 * 60;
+
 /** C53 — gelen 1-1 arama. Anahtar `callChannelId` (asla `channelId`: expo-notifications onu Android kanalı sanır). */
 export interface V2CallData {
   v: 2;

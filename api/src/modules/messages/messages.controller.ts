@@ -125,14 +125,39 @@ export class MessagesController {
 
   @Delete(':messageId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Mesajı sil (soft-delete) — yalnız yazar (WS message.deleted yayar)' })
+  @ApiOperation({
+    summary:
+      'Mesajı sil (soft-delete; DM ve grup DM iz bırakır, yanıt { tombstone }) — WS message.deleted',
+  })
   async deleteMessage(
     @CurrentUser() user: { id: string },
     @Param('id') channelId: string,
     @Param('messageId') messageId: string,
   ) {
-    await this.messagesService.deleteMessage(user.id, channelId, messageId);
-    this.messagesGateway.broadcastMessageDelete(channelId, { messageId, channelId });
+    const { tombstone, authorId } = await this.messagesService.deleteMessage(
+      user.id,
+      channelId,
+      messageId,
+    );
+    await this.messagesGateway.broadcastMessageDelete(channelId, messageId, tombstone, authorId);
+    // C84: istemci yerel listeyi buna göre günceller (iz mi, kaldırma mı); kararı sunucu verir.
+    return { tombstone };
+  }
+
+  @Delete(':messageId/trace')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      '"Bu mesaj silindi" izini yalnız benim ekranımdan kaldır (DM/grup DM) — WS kendi odama message.trace.hidden',
+  })
+  async hideTrace(
+    @CurrentUser() user: { id: string },
+    @Param('id') channelId: string,
+    @Param('messageId') messageId: string,
+  ) {
+    await this.messagesService.hideTrace(user.id, channelId, messageId);
+    // Aynı kişinin öbür cihazları (web ↔ telefon) da izi kaldırsın.
+    this.messagesGateway.notifyTraceHidden(user.id, channelId, messageId);
     return null;
   }
 

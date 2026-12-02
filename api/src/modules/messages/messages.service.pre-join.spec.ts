@@ -82,9 +82,9 @@ describe('MessagesService: katılım öncesi şifreli mesaj süzgeci (E2 §2.5)'
       const where = prismaMock.message.findMany.mock.calls[0][0].where;
       expect(where).toMatchObject({
         channelId: 'g1',
-        deletedAt: null,
         NOT: { encrypted: true, createdAt: { lt: JOINED } },
       });
+      expect(where).not.toHaveProperty('deletedAt'); // C84: grup DM'de silinmişler iz olarak döner
     });
 
     it('sayfalama (before) ve clearedAt süzgeci katılım süzgecini EZMEZ: üçü birlikte gider', async () => {

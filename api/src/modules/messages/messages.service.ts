@@ -137,12 +137,39 @@ function isEditedAfter(
  * `joinedAt` (yalnız GROUP_DM, E2 §2.5): çağıranın katılımından ÖNCE gönderilmiş şifreli bir mesaja yanıt
  * alıntısı verilmez (alıntı üst veri sızdırır: yazar adı). Düz eski mesajın alıntısı bugünkü gibi kalır.
  */
+/**
+ * C84 §1.1: silinmiş mesajın izi. Kayıt DB'de durur (yumuşak silme); DTO'ya giden ham satır burada
+ * gövdesinden soyulur, böylece içerik/ek/şifreli yük hiçbir alandan sızamaz. Yazar ve zaman kalır.
+ */
+function stripDeleted(msg: MessageWithAuthor): MessageWithAuthor {
+  return {
+    ...msg,
+    content: '',
+    attachments: [],
+    reactions: [],
+    embeds: null,
+    mentions: [],
+    mentionsEveryone: false,
+    mentionRoles: [],
+    replyTo: null,
+    replyToId: null,
+    pinnedAt: null,
+    editedAt: null,
+    encrypted: false,
+    ciphertext: null,
+    frankingTag: null,
+    senderDeviceId: null,
+  };
+}
+
 function toMessageDto(
-  msg: MessageWithAuthor,
+  raw: MessageWithAuthor,
   callerId?: string,
   joinedAt?: GroupVisibility | null,
   leftAt?: Date | null,
 ) {
+  const deleted = !!raw.deletedAt;
+  const msg = deleted ? stripDeleted(raw) : raw;
   // C62 §2.3.b: eski üye penceresinde `leftAt` sonrası düzenlenen mesajın gövdesi (içerik, şifreli yük, bahsetme,
   // embed) verilmez; yalnız `editedAfterLeave: true`. `leftAt` verilmediyse (aktif üye) hiçbir şey değişmez.
   const editedAfterLeave = isEditedAfter(msg.editedAt, leftAt);
@@ -218,6 +245,8 @@ function toMessageDto(
     mentionRoles: editedAfterLeave ? [] : (msg.mentionRoles ?? []),
     createdAt: msg.createdAt.toISOString(),
     ...(editedAfterLeave ? { editedAfterLeave: true as const } : {}),
+    // C84: yalnız silinmişse (aksi hâlde alan YOK). İstemci "Bu mesaj silindi" çizer.
+    ...(deleted ? { deleted: true as const } : {}),
     // E1: yalnız şifreli mesajda (şifresizde alan YOK). content '' kalır; istemci ciphertext'i çözer.
     ...(msg.encrypted && msg.ciphertext
       ? {
@@ -555,7 +584,7 @@ export class MessagesService {
     // C62 §2.3 🔴 R7: üyelik kapısı NOT_CHANNEL_MEMBER verirse, ayrılma kaydı olan eski GROUP_DM üyesi
     // yalnız `leftAt`e kadarki pencereyi okur. Başka her hata (404, yaş kapısı) ve kaydı olmayan yabancı
     // bugünkü gibi aynen fırlar.
-    let channel;
+    let channel: Awaited<ReturnType<MembershipService['requireChannelAccess']>>;
     let departed: { joinedAt: Date; leftAt: Date; clearedAt: Date | null } | null = null;
     try {
       channel = await this.membership.requireChannelAccess(userId, channelId);
@@ -611,7 +640,10 @@ export class MessagesService {
     const messages = await this.prisma.message.findMany({
       where: {
         channelId,
-        deletedAt: null,
+        // C84: DM/grup DM'de silinmişler iz olarak döner (gövdesi `toMessageDto`'da soyulur);
+        // ortam kanalında silinen mesaj tamamen kaybolur.
+        // C84 Rev.1: kendi ekranından kaldırdığı izler bu kişiye dönmez.
+        ...(channel.guildId ? { deletedAt: null } : { hiddenTraces: { none: { userId } } }),
         ...preJoinEncryptedFilter(joinedAt),
         ...(Object.keys(createdAtFilter).length ? { createdAt: createdAtFilter } : {}),
       },
@@ -1060,7 +1092,15 @@ export class MessagesService {
     return (await this.withRoleEmojis(channel.guildId, [toMessageDto(updated, userId)]))[0];
   }
 
-  async deleteMessage(userId: string, channelId: string, messageId: string) {
+  /**
+   * Yumuşak silme. C84: DM/grup DM'de (`guildId === null`) mesajın izi kalır → `tombstone: true`;
+   * çağıran yayını buna göre yapar (iz mi, tamamen kaldırma mı). `authorId`: §2.1 silme push'unun alıcıları için.
+   */
+  async deleteMessage(
+    userId: string,
+    channelId: string,
+    messageId: string,
+  ): Promise<{ tombstone: boolean; authorId: string }> {
     const channel = await this.membership.requireChannelAccess(userId, channelId);
 
     const message = await this.prisma.message.findUnique({
@@ -1096,7 +1136,27 @@ export class MessagesService {
       data: { deletedAt: new Date() },
     });
 
-    return null;
+    return { tombstone: channel.guildId === null, authorId: message.authorId };
+  }
+
+  /**
+   * C84 Rev.1: "Bu mesaj silindi" izini YALNIZ çağıranın ekranından kaldırır (WhatsApp davranışı). Yalnız
+   * DM/grup DM izi; canlı mesajda ve ortamda 404 ("Benden sil" normal mesajda yok, sahip kararı). Tekrar çağrı zararsız.
+   */
+  async hideTrace(userId: string, channelId: string, messageId: string): Promise<void> {
+    const channel = await this.membership.requireChannelAccess(userId, channelId);
+    const message = await this.prisma.message.findUnique({
+      where: { id: messageId },
+      select: { channelId: true, deletedAt: true },
+    });
+    if (channel.guildId || !message || message.channelId !== channelId || !message.deletedAt) {
+      throw new NotFoundException({ message: 'Mesaj bulunamadı.', error: 'MESSAGE_NOT_FOUND' });
+    }
+    await this.prisma.hiddenMessageTrace.upsert({
+      where: { userId_messageId: { userId, messageId } },
+      create: { userId, messageId },
+      update: {},
+    });
   }
 
   /** Ortam kanalında başkasının mesajı: MANAGE_MESSAGES; webhook mesajında MANAGE_WEBHOOKS da yeter (C35 §4.6). */
