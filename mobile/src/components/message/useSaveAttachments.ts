@@ -32,7 +32,7 @@ const TYPE_EXT: Record<string, string> = {
 };
 
 /** Diskte geçerli ad (yol ayıracı ve Windows/Android'de yasak karakterler `_`), uzantısı yoksa türden eklenir. */
-function fileNameOf(target: SaveTarget): { name: string; ext: string } {
+export function fileNameOf(target: SaveTarget): { name: string; ext: string } {
   const clean = target.filename.replace(/[\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'dosya';
   const match = /\.([a-z0-9]{1,5})$/i.exec(clean);
   if (match) return { name: clean, ext: match[1].toLowerCase() };

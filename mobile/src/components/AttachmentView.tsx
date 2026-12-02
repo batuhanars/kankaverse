@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import type { GestureType } from 'react-native-gesture-handler';
-import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { ImageViewer } from './ImageViewer';
 import { MediaPressable } from './message/MediaPressable';
 import { VoicePlayer } from './message/VoicePlayer';
 import { VideoCard } from './message/VideoCard';
 import { AudioFilePlayer } from './message/AudioFilePlayer';
+import { OpenFileError, openWithSystem } from './message/openWithSystem';
 import { isVoiceNote } from '@/utils/attachmentUpload';
 import { attachmentsApi } from '@/api/attachments';
 import { extractErrorMessage } from '@/api/errors';
@@ -135,11 +135,9 @@ export function AttachmentView({
    * Hangi türü açabileceğini tahmin etmeye çalışmıyoruz: onu sistem bilir, uydurma bir
    * "desteklenmiyor" listesi yanlış negatif üretirdi.
    *
-   * D38 (PLAN.md) — eskiden `Linking.openURL` harici tarayıcıya devrediyordu, kullanıcı uygulamadan
-   * çıkıyordu. `expo-web-browser` zaten kurulu ve `app.json` plugins'te (yeni derleme gerekmedi).
-   * `WebBrowser.openBrowserAsync` uygulama-içi bir sekme açar, geri tuşu uygulamaya döner.
-   * ⚠️ Bu Chrome'un geçmiş/çerezlerini paylaşan bir sekme — ayrı bir izole ortam değil (D36 kaydı);
-   * D36 bu değişiklikle KAPANMIYOR.
+   * C84 §2.2 — dosya önbelleğe iner ve Android'in kendi açıcısına verilir ("Birlikte aç" paneli, WhatsApp
+   * davranışı). Eski yol uygulama içi tarayıcı sekmesiydi (D38) ve Chrome'un geçmiş/çerezlerini paylaşıyordu
+   * (D36); o yol kaldırıldı. Dönen tekerlek artık gerçekten indirme anlamına geliyor.
    */
   async function openFile() {
     if (opening) return;
@@ -147,10 +145,14 @@ export function AttachmentView({
     setOpenError('');
     try {
       const { url } = await attachmentsApi.getUrl(attachment.id);
-      await WebBrowser.openBrowserAsync(url);
+      await openWithSystem(attachment, url);
     } catch (e) {
-      // Ham hata metni/durum kodu ekrana basılmaz; sunucunun Türkçe mesajı gösterilir.
-      setOpenError(extractErrorMessage(e));
+      // Ham hata metni/durum kodu ekrana basılmaz: kendi nedenimizse Türkçe metin, değilse sunucunun mesajı.
+      if (e instanceof OpenFileError) {
+        setOpenError(t(e.reason === 'noApp' ? 'mobile.attachment.noApp' : 'mobile.attachment.downloadFailed'));
+      } else {
+        setOpenError(extractErrorMessage(e));
+      }
     } finally {
       setOpening(false);
     }
