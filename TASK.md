@@ -4694,3 +4694,17 @@ başka bir sebeple (ör. D62 arama reddetme) zaten geçilecekse aynı turda çö
 - [x] Sürüm 1.4.0 (§6)
 - [x] Doğrulama (§7: paketsiz açılış + konsol, dist, vue-tsc -b, eslint, vite build)
 - [x] Sahip turu (§7, 6 adım) → yayın (2026-11-27: yerel tur + canlı 1.4.0 geçti; şifreli DM bildiriminde gerçek metin, cevap + Okundu, cihazlar arası kaldırma, klasöre kaydet, rozet; yerel "Yeni mesaj" yerel ortamdandı)
+
+## Sprint C84 — Silinen mesajın izi + bildirimin geri çekilmesi + dosyayı Android'le açma — 2026-12-02
+
+> Sözleşme: `contracts/SPRINT_C84_DELETED_MESSAGE_TRACE_CONTRACT.md`. api + web + mobil. Aşama 1 AAB gerektirmez, Aşama 2 yeni AAB.
+
+- [x] Aşama 1 api: iz DTO'su (gövdesiz), DM'de iz döner / ortamda dönmez, liste son mesajı, silme yanıtı `{ tombstone }`, `message.deleted.tombstone` + `dm.message.deleted` (§1.1)
+- [x] Aşama 1 web: iz çizimi, eylemler kapalı, liste önizlemesi, canlı liste güncellemesi (§1.2)
+- [x] Aşama 1 mobil: aynı kurallar (§1.2)
+- [x] Aşama 1 doğrulama: api jest + tsc, web vue-tsc -b + eslint + vite build + vitest, mobil typecheck + lint
+- [ ] Aşama 1 sahip turu (§3)
+- [x] Aşama 2: bildirimin geri çekilmesi (§2.1) — api push + native Kotlin, yerel assembleDebug geçti
+- [x] Aşama 2: dosyayı Android'le açma, `expo-intent-launcher` (§2.2)
+- [x] Rev.1: izi kendinden silme (§1.4) — api + migration + web + mobil; testler/derleme geçti
+- [ ] Aşama 2 sahip cihaz turu (§3)
