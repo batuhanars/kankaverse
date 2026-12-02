@@ -71,6 +71,8 @@ object ConversationNotifier {
     val type = p["type"] as? String
     val guildId = p["guildId"] as? String
     val messageId = p["messageId"] as? String
+    // C84: bu mesaj cizilmeden once silindi (silme push'u once geldi); hic cizilmez.
+    if (MessageDeletedPush.wasDeleted(messageId)) return
 
     val avatar = (p["senderAvatarUrl"] as? String)?.let { downloadCircle(it) }
     val convIcon = (p["conversationIconUrl"] as? String)?.let { downloadCircle(it) }
@@ -286,6 +288,29 @@ object ConversationNotifier {
     // Kucuk halde gorunen metin (MIUI): listedeki son mesaj; zaman damgasi bildirimin kendisinde kalir.
     val shown = messages.lastOrNull()?.text ?: text
     return repost(context, conversationId, active.notification, style, shown, active.notification.`when`)
+  }
+
+  /**
+   * C84 §2.1: silinen mesajin satirini gorunen sohbet bildiriminden cikarir. Baska satir kalmazsa bildirim kapanir.
+   * Sessiz yeniden kurulur (ses/titresim yok). Bildirim ya da satir yoksa false (kapatilmis, eski satir, kimliksiz satir).
+   */
+  fun removeMessage(context: Context, conversationId: String, messageId: String): Boolean {
+    val active = activeConversationNotification(context, conversationId) ?: return false
+    val old = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(active.notification)
+      ?: return false
+    val messages = old.messages.filter { it.extras.getString(EXTRA_MSG_ID) != messageId }
+    if (messages.size == old.messages.size) return false
+    if (messages.isEmpty()) {
+      dismiss(context, conversationId)
+      return true
+    }
+    val style = NotificationCompat.MessagingStyle(old.user)
+    style.isGroupConversation = old.isGroupConversation
+    old.conversationTitle?.let { style.conversationTitle = it }
+    messages.forEach { style.addMessage(it) }
+    // Kucuk halde gorunen metin (MIUI) ve zaman: kalan son mesaj.
+    val last = messages.last()
+    return repost(context, conversationId, active.notification, style, last.text ?: "", last.timestamp)
   }
 
   /** Bir sohbetin gorunen bildirimi; yoksa (kapatilmis) ya da okunamazsa null. */

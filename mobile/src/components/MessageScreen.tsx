@@ -638,14 +638,15 @@ export function MessageScreen({
               <SwipeToReply
                 // C29: gecici/basarisiz mesajda kaydirarak yanit/duzenle kapali (iki islev de yok = jest kapali).
                 // C57: mesaj kutusu kapalıysa (salt okunur kanal, yazılamayan DM) yanıt da yok.
+                // C84: silinmiş mesajın izinde yanıt/düzenle/tepki yok; Rev.1: yalnız seçilip "benden sil" yapılabilir.
                 onReply={
-                  item.message.localStatus || disabledNotice || selection.active
+                  item.message.localStatus || item.message.deleted || disabledNotice || selection.active
                     ? undefined
                     : () => replyTo(item.message)
                 }
                 // Düzenle yalnız kendi mesajımda: eylem panelindeki `isMine` koşuluyla aynı (yazar = ben).
                 onEdit={
-                  !readOnly && !selection.active && !item.message.localStatus && item.message.author.id === authUser?.id
+                  !readOnly && !selection.active && !item.message.localStatus && !item.message.deleted && item.message.author.id === authUser?.id
                     ? () => setEditTarget(item.message)
                     : undefined
                 }
@@ -661,12 +662,15 @@ export function MessageScreen({
                 resolveMention={(id) => resolveUsername(channelId, id)}
                 resolveRole={resolveRole}
                 highlighted={item.message.id === list.highlightId}
+                // C84 Rev.1: iz de seçilir (yalnız "benden sil" için).
                 onLongPress={() => (selection.active ? selection.toggle : selection.start)(item.message)}
                 onPressAuthor={() => setProfileTarget(item.message.author)}
                 onToggleReaction={readOnly ? undefined : (emoji) => actions.toggleReaction(item.message, emoji)}
                 onShowReactions={readOnly ? undefined : () => actions.openReactions(item.message)}
                 onDoubleTap={
-                  readOnly || item.message.localStatus ? undefined : () => actions.quickReact(item.message, quickEmojis[0])
+                  readOnly || item.message.localStatus || item.message.deleted
+                    ? undefined
+                    : () => actions.quickReact(item.message, quickEmojis[0])
                 }
                 onRetry={() => retryOptimistic(item.message)}
                 onDiscard={() => discardOptimistic(item.message)}

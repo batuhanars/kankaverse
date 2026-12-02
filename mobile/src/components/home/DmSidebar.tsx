@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FriendsStrip } from './FriendsStrip';
 import { BackupRestoreBanner } from '@/components/backup/BackupRestoreBanner';
@@ -26,8 +26,6 @@ interface Props {
   // Sözleşme §8.1-A/4 (M1a fast-follow, ekranlarıyla birlikte M1b'de teslim edildi) + §3.2/3.3.
   onOpenSearch: () => void;
   onOpenAddFriend: () => void;
-  /** Sprint C18 — ortamı olmayan kullanıcı için öneri bloğu (home.tsx karar verir); yoksa null. */
-  welcome?: ReactNode;
 }
 
 function avatarSource(ch: DmChannelDto): string | null {
@@ -38,7 +36,7 @@ function avatarSource(ch: DmChannelDto): string | null {
 // girişi (rozetli). C9 kuralı web/DmList.vue ile aynı: bekleyen giden istek (`requestStatus ===
 // 'PENDING'`) normal listede GÖRÜNMEZ, istek kutusuna gider (dev deneyimi: gönderenin ekranında
 // kendi bekleyen isteği iki kez görünmesin).
-export function DmSidebar({ onOpenDm, onDmMenu, onOpenRequests, onOpenSearch, onOpenAddFriend, welcome }: Props) {
+export function DmSidebar({ onOpenDm, onDmMenu, onOpenRequests, onOpenSearch, onOpenAddFriend }: Props) {
   const authUser = useAuthStore((s) => s.user);
   // Sözleşme §8.3 — liste artık `dm` store'undan okunur (soket katmanı oraya yazıyor). Yerel
   // state'te tutulurken canlı güncelleme tutunacak bir yer bulamıyordu.
@@ -148,8 +146,6 @@ export function DmSidebar({ onOpenDm, onDmMenu, onOpenRequests, onOpenSearch, on
         </Pressable>
       )}
 
-      {welcome}
-
       {/* E5a §4.4-3: yedek kurulu ama bu cihazda kilitli → geri yükleme bandı */}
       <BackupRestoreBanner />
 
@@ -191,6 +187,8 @@ export function DmSidebar({ onOpenDm, onDmMenu, onOpenRequests, onOpenSearch, on
             const preview =
               item.lastReaction && showUnread
                 ? t('dm.reactionPreview', { actor: item.lastReaction.actorUsername, emoji: item.lastReaction.emoji })
+                : item.lastMessage?.deleted
+                ? t('message.deletedTrace') // C84: silinen son mesajın izi
                 : item.lastMessage?.editedAfterLeave
                 ? t('mobile.dm.editedAfterLeave')
                 : item.lastMessage?.encrypted

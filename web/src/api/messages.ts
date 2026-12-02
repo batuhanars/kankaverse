@@ -49,9 +49,16 @@ export const messagesApi = {
   editMessage(channelId: string, messageId: string, content: string) {
     return http.patch<MessageDto>(`/channels/${channelId}/messages/${messageId}`, { content })
   },
-  // Sprint 6.2: mesaj silme (kendi mesajı)
+  // Sprint 6.2: mesaj silme. C84: yanıt { tombstone } — DM/grup DM'de iz kalır.
+  /** C84 Rev.1: "Bu mesaj silindi" izini yalnız benim ekranımdan kaldırır. */
+  hideTrace(channelId: string, messageId: string) {
+    return http.delete<null>(`/channels/${channelId}/messages/${messageId}/trace`)
+  },
+
   deleteMessage(channelId: string, messageId: string) {
-    return http.delete<null>(`/channels/${channelId}/messages/${messageId}`)
+    return http.delete<{ tombstone: boolean } | null>(
+      `/channels/${channelId}/messages/${messageId}`,
+    )
   },
   // Sprint V2: reaksiyon ekle
   addReaction(channelId: string, messageId: string, emoji: string) {

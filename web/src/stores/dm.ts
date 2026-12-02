@@ -370,6 +370,7 @@ export const useDmStore = defineStore('dm', () => {
       if (ch.lastMessage) {
         if (payload.lastMessage.id) ch.lastMessage.id = payload.lastMessage.id // E3: önizleme depo anahtarı
         ch.lastMessage.content = payload.lastMessage.content
+        ch.lastMessage.deleted = undefined // C84: yeni mesaj önceki "silindi" izinin yerini alır
         ch.lastMessage.encrypted = payload.lastMessage.encrypted // E1: yalnız şifreliyse true
         ch.lastMessage.createdAt = payload.lastMessage.createdAt
       } else {
@@ -483,7 +484,27 @@ export const useDmStore = defineStore('dm', () => {
     }
   }
 
+  /**
+   * C84: listedeki son mesaj silindiyse "Bu mesaj silindi" olur. Daha eski bir mesaj silindiyse
+   * liste değişmez. Sıralama ve okunmamış durumuna dokunulmaz (silme yeni etkinlik değildir).
+   */
+  function markLastDeleted(channelId: string, messageId: string) {
+    const last = channels.value.find((c) => c.id === channelId)?.lastMessage
+    if (!last || last.id !== messageId) return
+    last.deleted = true
+    last.content = ''
+    last.encrypted = undefined
+  }
+
+  /** C84 Rev.1: izi kendi ekranımdan kaldırdım; son mesajsa liste tazelenir (bir öncekini sunucu seçer). */
+  function applyTraceHidden(channelId: string, messageId: string) {
+    const last = channels.value.find((c) => c.id === channelId)?.lastMessage
+    if (last?.id === messageId) void fetchChannels()
+  }
+
   return {
+    markLastDeleted,
+    applyTraceHidden,
     channels,
     activeDmChannelId,
     requests,

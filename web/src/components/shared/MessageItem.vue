@@ -216,8 +216,9 @@ function openDeleteConfirm() {
 async function confirmDelete() {
   deleteLoading.value = true
   try {
-    await messagesApi.deleteMessage(props.message.channelId, props.message.id)
-    messagesStore.removeMessage(props.message.channelId, props.message.id)
+    const res = await messagesApi.deleteMessage(props.message.channelId, props.message.id)
+    // C84: DM/grup DM'de iz kalır (kararı sunucu verir)
+    messagesStore.applyDelete(props.message.channelId, props.message.id, res.data?.tombstone === true)
     void e2eeStore.forgetMessage(props.message.channelId, props.message.id) // E5a §4.1
   } catch {
     // Sunucu hatası — WS zaten kaldıracak

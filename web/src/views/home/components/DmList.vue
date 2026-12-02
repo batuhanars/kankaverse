@@ -147,7 +147,8 @@ function formatLastMessage(ch: DmChannelDto, content: string): string {
 
 // Şifreli son mesaj: depoda düz metin varsa o, yoksa sabit "Şifreli mesaj" (E3 §4.1).
 // E5b Parça C: '' = cihaz öncesi mesaj, önizleme boş kalır ("Şifreli mesaj" da yazılmaz).
-function previewText(ch: DmChannelDto, last: { id: string; content: string; encrypted?: boolean; editedAfterLeave?: boolean }): string {
+function previewText(ch: DmChannelDto, last: { id: string; content: string; encrypted?: boolean; editedAfterLeave?: boolean; deleted?: boolean }): string {
+  if (last.deleted) return t('message.deletedTrace') // C84: silinen son mesajın izi
   if (last.editedAfterLeave) return t('message.editedAfterLeave') // C62: eski üye penceresi
   if (!last.encrypted) return formatLastMessage(ch, last.content)
   const plain = previews.value[last.id]

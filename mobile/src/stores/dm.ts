@@ -89,6 +89,10 @@ interface DmState {
    */
   acceptRequest: (channelId: string) => Promise<DmChannelDto>;
   applyActivity: (payload: DmActivity) => Promise<void>;
+  /** C84: listedeki son mesaj silindiyse "Bu mesaj silindi" olur; sıralama/okunmamış değişmez. */
+  markLastDeleted: (channelId: string, messageId: string) => void;
+  /** C84 Rev.1: izi kendi ekranımdan kaldırdım; son mesajsa liste sessizce tazelenir (bir öncekini sunucu seçer). */
+  applyTraceHidden: (channelId: string, messageId: string) => void;
   setActiveDm: (channelId: string | null) => void;
   clearUnread: (channelId: string) => void;
   /** C46 §4b — WS `dm.reaction`: satırın tepki göstergesini yazar/temizler. Süzgeç sunucuda. */
@@ -294,6 +298,7 @@ export const useDmStore = create<DmState>((set, get) => ({
           ...existing.lastMessage,
           id: payload.lastMessage.id ?? '', // E3: şifreli önizleme depodan bu kimlikle okunur
           content: payload.lastMessage.content,
+          deleted: undefined, // C84: yeni mesaj önceki "silindi" izinin yerini alır
           encrypted: payload.lastMessage.encrypted, // E1: yalnız şifreliyse true
           createdAt: payload.lastMessage.createdAt,
         }
@@ -337,6 +342,24 @@ export const useDmStore = create<DmState>((set, get) => ({
 
   setActiveDm(channelId) {
     set({ activeDmChannelId: channelId });
+  },
+
+  applyTraceHidden(channelId, messageId) {
+    const ch = get().channels.find((c) => c.id === channelId);
+    if (ch?.lastMessage?.id === messageId) void get().fetchAll();
+  },
+
+  markLastDeleted(channelId, messageId) {
+    set((s) => ({
+      channels: s.channels.map((c) =>
+        c.id === channelId && c.lastMessage?.id === messageId
+          ? ({
+              ...c,
+              lastMessage: { ...c.lastMessage, deleted: true, content: '', encrypted: undefined },
+            } as DmChannelDto)
+          : c,
+      ),
+    }));
   },
 
   clearUnread(channelId) {

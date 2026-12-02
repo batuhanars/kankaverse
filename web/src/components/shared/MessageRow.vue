@@ -126,15 +126,18 @@ function openCard(e: MouseEvent) {
 
 // C29 — geçici (iyimser) mesaj: menü/tepki/düzenle/sil/sabitle/yanıtla/ilet KAPALI, yalnız Tekrar dene / Sil.
 const isLocal = computed(() => !!props.message.localStatus)
+// C84: silinmiş mesajın izi. Gövde yok; tepki ve tik yok. Rev.1: sağ tık menüsünde yalnız Seç + "Benden sil".
+const isDeleted = computed(() => !!props.message.deleted)
 // C34: tik yalnız gönderilmiş (yerel/bekleyen olmayan) mesajda; sunucu bilgi vermediyse (`receipt` null) hiç çizilmez.
-const showReceipt = computed(() => !!props.receipt && !isLocal.value)
+const showReceipt = computed(() => !!props.receipt && !isLocal.value && !isDeleted.value)
 
 // C82: tek menü. Sağ tık da ⋯ de aynı MessageContextMenu'yu açar; bayraklar burada hesaplanır.
 const canCopy = computed(() => !!props.message.content)
 const canEdit = computed(() => !props.readOnly && props.isMine && !!props.message.content)
-const canDelete = computed(() => !props.readOnly && (props.isMine || !!props.canManageMessages))
+// C84 Rev.1: izi herkes yalnız kendinden kaldırabilir.
+const canDelete = computed(() => !props.readOnly && (isDeleted.value || props.isMine || !!props.canManageMessages))
 // Şikâyet: yalnız başkasının mesajı (C62 §2.3.c: eski grupta da açık, T&S)
-const canReport = computed(() => !props.isMine)
+const canReport = computed(() => !props.isMine && !isDeleted.value)
 
 // C82: seçim modu (liste sahibi sağlar; sağlamayan görünümde seçim yok)
 const selection = injectMessageSelection()
@@ -315,17 +318,18 @@ const rowStyle = computed(() => {
       :x="ctxMenu.x"
       :y="ctxMenu.y"
       :message-id="message.id"
-      :can-reply="canReply !== false && !readOnly"
+      :can-reply="canReply !== false && !readOnly && !isDeleted"
       :can-copy="canCopy"
-      :can-forward="!readOnly"
-      :can-pin="!!canPin && !readOnly"
+      :can-forward="!readOnly && !isDeleted"
+      :can-pin="!!canPin && !readOnly && !isDeleted"
       :is-pinned="!!message.pinnedAt"
       :can-edit="canEdit"
-      :can-view-reactions="!!message.reactions?.length && !readOnly"
+      :can-view-reactions="!!message.reactions?.length && !readOnly && !isDeleted"
       :can-select="!!selection"
       :save-mode="saveMode"
       :can-delete="canDelete"
       :can-report="canReport"
+      :delete-label="isDeleted ? t('message.hideTrace') : undefined"
       @close="ctxMenu = null"
       @reply="emit('reply', message)"
       @copy="copyText(ctxMenu?.selection)"
@@ -345,7 +349,7 @@ const rowStyle = computed(() => {
          - BAŞKA mesajın menüsü açıksa (toolbarSuppressed) → hover ile bile gizli kalır.
          - Aksi halde → normal hover davranışı. -->
     <div
-      v-if="!isEditing && !isLocal && !selecting"
+      v-if="!isEditing && !isLocal && !isDeleted && !selecting"
       class="absolute -top-3 right-4 transition-opacity"
       :class="isMenuOpen
         ? 'opacity-100 z-40'
@@ -515,9 +519,17 @@ const rowStyle = computed(() => {
               :title="t('message.pinnedMessages')"
             ><PinIcon :size="12" class="inline align-[-1px]" /></span></template><ReceiptTick v-if="showReceipt && receipt" :receipt="receipt" />
           </div>
+          <!-- C84: silinmiş mesajın izi (DM/grup DM) — diğer notlardan ÖNCE -->
+          <p
+            v-if="isDeleted"
+            class="text-[14px] italic"
+            style="color: var(--kv-text-muted);"
+          >
+            {{ t('message.deletedTrace') }}
+          </p>
           <!-- C62: ayrıldıktan sonra düzenlenen mesaj (eski üye penceresi) — e2ee etiketinden ÖNCE -->
           <p
-            v-if="message.editedAfterLeave"
+            v-else-if="message.editedAfterLeave"
             class="text-[14px] italic"
             style="color: var(--kv-text-muted);"
           >

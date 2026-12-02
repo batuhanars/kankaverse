@@ -40,6 +40,8 @@ interface MessagesState {
     mine: boolean,
   ) => void;
   removeMessage: (channelId: string, messageId: string) => void;
+  /** C84: `tombstone` → mesaj yerinde kalır, gövdesi soyulur; değilse (ortam kanalı) listeden çıkar. */
+  applyDelete: (channelId: string, messageId: string, tombstone: boolean) => void;
   seedKnownUser: (channelId: string, userId: string, username: string) => void;
   resolveUsername: (channelId: string, userId: string) => string | undefined;
 }
@@ -53,6 +55,28 @@ function learnAuthors(channelId: string, messages: MessageDto[], known: Record<s
     map[m.author.id] = m.author.username;
   }
   return { ...known, [channelId]: map };
+}
+
+/** C84: yerelde iz hâline çevirme; sunucunun `stripDeleted`'ı ile aynı alanlar boşalır. */
+function toTombstone(m: MessageDto): MessageDto {
+  return {
+    ...m,
+    deleted: true,
+    content: '',
+    attachments: [],
+    reactions: [],
+    embeds: null,
+    mentions: [],
+    mentionsEveryone: false,
+    replyTo: null,
+    replyToId: null,
+    pinnedAt: null,
+    editedAt: null,
+    encrypted: undefined,
+    ciphertext: undefined,
+    frankingTag: undefined,
+    e2eeStatus: undefined,
+  };
 }
 
 export const useMessagesStore = create<MessagesState>((set, get) => ({
@@ -257,6 +281,19 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
       if (idx === -1) return s;
       const messages = [...current];
       messages[idx] = { ...current[idx], pinnedAt };
+      return { byChannel: { ...s.byChannel, [channelId]: { ...s.byChannel[channelId], messages } } };
+    });
+  },
+
+  applyDelete(channelId, messageId, tombstone) {
+    if (!tombstone) {
+      get().removeMessage(channelId, messageId);
+      return;
+    }
+    set((s) => {
+      const current = s.byChannel[channelId]?.messages;
+      if (!current || !current.some((m) => m.id === messageId)) return s;
+      const messages = current.map((m) => (m.id === messageId ? toTombstone(m) : m));
       return { byChannel: { ...s.byChannel, [channelId]: { ...s.byChannel[channelId], messages } } };
     });
   },

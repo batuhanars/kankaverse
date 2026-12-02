@@ -60,7 +60,10 @@ const canDownload = computed(
 )
 const canCopy = computed(() => props.selected.some((m) => !!m.content))
 const canDeleteAll = computed(() => !props.readOnly && props.selected.every(props.canDelete))
-const canForward = computed(() => !props.readOnly && props.selected.length <= FORWARD_MAX)
+// C84 Rev.1: iz seçiliyse yalnız silme ("benden sil") kalır; iz iletilmez.
+const hasTrace = computed(() => props.selected.some((m) => !!m.deleted))
+const onlyTraces = computed(() => props.selected.length > 0 && props.selected.every((m) => !!m.deleted))
+const canForward = computed(() => !props.readOnly && !hasTrace.value && props.selected.length <= FORWARD_MAX)
 
 /** Tek mesajda yalnız metin; çokta kronolojik "ad: metin" satırları. */
 async function copy() {
@@ -85,9 +88,15 @@ async function confirmDelete() {
   let ok = 0
   for (const m of targets) {
     try {
-      await messagesApi.deleteMessage(m.channelId, m.id)
-      messagesStore.removeMessage(m.channelId, m.id)
-      void e2eeStore.forgetMessage(m.channelId, m.id) // E5a §4.1
+      if (m.deleted) {
+        // C84 Rev.1: iz yalnız benden kalkar
+        await messagesApi.hideTrace(m.channelId, m.id)
+        messagesStore.applyDelete(m.channelId, m.id, false)
+      } else {
+        const res = await messagesApi.deleteMessage(m.channelId, m.id)
+        messagesStore.applyDelete(m.channelId, m.id, res.data?.tombstone === true) // C84: DM'de iz
+        void e2eeStore.forgetMessage(m.channelId, m.id) // E5a §4.1
+      }
       ok++
     } catch {
       // Bu mesaj silinemedi (yetki/ağ); kalanlara devam.
@@ -153,8 +162,8 @@ const BTN =
 
     <ConfirmDialog
       v-if="showDelete"
-      :message="t('select.deleteConfirm', { n: selected.length })"
-      :confirm-label="t('message.delete')"
+      :message="onlyTraces ? t('select.hideTraceConfirm', { n: selected.length }) : t('select.deleteConfirm', { n: selected.length })"
+      :confirm-label="onlyTraces ? t('message.hideTrace') : t('message.delete')"
       :loading="deleting"
       @confirm="confirmDelete"
       @cancel="showDelete = false"

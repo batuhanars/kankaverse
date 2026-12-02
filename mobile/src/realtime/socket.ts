@@ -222,9 +222,21 @@ function ensureSocket(): Socket {
     }
   });
 
-  socket.on('message.deleted', (data: { messageId: string; channelId: string }) => {
-    useMessagesStore.getState().removeMessage(data.channelId, data.messageId);
+  socket.on('message.deleted', (data: { messageId: string; channelId: string; tombstone?: boolean }) => {
+    // C84: DM/grup DM'de iz kalır; eski sunucu alanı göndermez → bugünkü gibi kaldır.
+    useMessagesStore.getState().applyDelete(data.channelId, data.messageId, data.tombstone === true);
     void forgetE2eeMessage(data.channelId, data.messageId); // E5a §4.1: yerel düz kayıt da gider
+  });
+
+  // C84: sohbet açık olmasa da DM listesindeki son mesaj "Bu mesaj silindi" olur.
+  socket.on('dm.message.deleted', (data: { channelId: string; messageId: string }) => {
+    useDmStore.getState().markLastDeleted(data.channelId, data.messageId);
+  });
+
+  // C84 Rev.1: izi bu ya da başka cihazımda kendi ekranımdan kaldırdım; yalnız bana gelir.
+  socket.on('message.trace.hidden', (data: { channelId: string; messageId: string }) => {
+    useMessagesStore.getState().applyDelete(data.channelId, data.messageId, false);
+    useDmStore.getState().applyTraceHidden(data.channelId, data.messageId);
   });
 
   // M1d-C — tepkiler. Sunucu mesajın tamamını değil DELTA yayar (`broadcastReaction`), toplamı

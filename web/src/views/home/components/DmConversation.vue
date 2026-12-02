@@ -369,12 +369,23 @@ function openDeleteConfirm(msgId: string) {
   showDeleteConfirm.value = true
 }
 
+// C84 Rev.1: hedef bir izse silme "benden sil"dir (yalnız benim ekranımdan kalkar).
+const deleteTargetIsTrace = computed(
+  () => !!deleteTargetId.value && !!messages.value.find((m) => m.id === deleteTargetId.value)?.deleted,
+)
+
 async function confirmDelete() {
   if (!deleteTargetId.value) return
   deleteLoading.value = true
   try {
-    await messagesApi.deleteMessage(props.channel.id, deleteTargetId.value)
-    messagesStore.removeMessage(props.channel.id, deleteTargetId.value)
+    if (deleteTargetIsTrace.value) {
+      await messagesApi.hideTrace(props.channel.id, deleteTargetId.value)
+      messagesStore.applyDelete(props.channel.id, deleteTargetId.value, false)
+      return
+    }
+    const res = await messagesApi.deleteMessage(props.channel.id, deleteTargetId.value)
+    // C84: DM/grup DM'de iz kalır (kararı sunucu verir)
+    messagesStore.applyDelete(props.channel.id, deleteTargetId.value, res.data?.tombstone === true)
     void e2eeStore.forgetMessage(props.channel.id, deleteTargetId.value) // E5a §4.1
   } catch {
     // WS zaten kaldıracak; sessizce yut
@@ -394,7 +405,7 @@ useAudioQueue(() => props.channel.id, messages)
 // C82: çoklu mesaj seçimi (MessageRow'lar enjekte eder); seçim çubuğu yazma kutusunun yerine geçer.
 const selection = useMessageSelection(() => props.channel.id, () => messages.value)
 provideMessageSelection(selection)
-const canDeleteSelected = (m: MessageDto) => isMine(m) || canDeleteOthers(m)
+const canDeleteSelected = (m: MessageDto) => !!m.deleted || isMine(m) || canDeleteOthers(m)
 const hasMore = computed(() => messagesStore.hasMoreByChannel[props.channel.id] ?? false)
 // E5b Parça C: cihaz öncesi mesajlar gizlendiyse (daha eskisi yokken) listenin başında tek satır.
 const hiddenBefore = computed(() => messagesStore.hiddenBeforeDevice[props.channel.id] ?? false)
@@ -1463,8 +1474,8 @@ const dayLabels = computed<(string | null)[]>(() =>
   <!-- Mesaj silme onayı -->
   <ConfirmDialog
     v-if="showDeleteConfirm"
-    :message="t('message.deleteConfirm')"
-    :confirm-label="t('message.delete')"
+    :message="deleteTargetIsTrace ? t('message.hideTraceConfirm') : t('message.deleteConfirm')"
+    :confirm-label="deleteTargetIsTrace ? t('message.hideTrace') : t('message.delete')"
     :loading="deleteLoading"
     @confirm="confirmDelete"
     @cancel="showDeleteConfirm = false"

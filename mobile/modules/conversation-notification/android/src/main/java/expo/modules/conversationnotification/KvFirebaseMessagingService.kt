@@ -22,6 +22,15 @@ class KvFirebaseMessagingService : ExpoFirebaseMessagingService() {
     } catch (e: Exception) {
       Log.e(TAG, "native arama cizimi basarisiz", e)
     }
+    // C84 §2.1: mesaj silindi. Yalniz native is (satiri cikar); JS gorevi baslatilmaz, `super` cagrilmaz.
+    try {
+      MessageDeletedPush.parse(remoteMessage.data)?.let {
+        MessageDeletedPush.handle(applicationContext, it)
+        return
+      }
+    } catch (e: Exception) {
+      Log.e(TAG, "silinen mesaj bildirimden cikarilamadi", e)
+    }
     val incoming = PushHold.parse(remoteMessage.data)
     // Kapi, JS gorevi baslamadan ONCE kurulur: JS cok hizli biterse sinyal kaybolmasin.
     val latch = incoming?.let { PushHold.register(it.messageId) }

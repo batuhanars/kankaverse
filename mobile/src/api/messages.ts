@@ -164,6 +164,11 @@ export interface MessageDto {
   /** C62 — eski üye penceresi: mesaj ayrıldıktan sonra düzenlendi; `content: ''`, şifre yok. Aktif üyede alan yok. */
   editedAfterLeave?: boolean;
   e2eeStatus?: 'ok' | 'unsupported' | 'undecryptable' | 'failed' | 'unverified';
+  /**
+   * C84 — silinmiş mesajın izi (DM/grup DM): gövde yok, "Bu mesaj silindi" çizilir. Silinmemişte alan yok.
+   * DM listesindeki `lastMessage.deleted` de aynı anlamda.
+   */
+  deleted?: boolean;
 }
 
 export const messagesApi = {
@@ -289,9 +294,15 @@ export const messagesApi = {
     return res.data;
   },
 
-  async remove(channelId: string, messageId: string): Promise<null> {
-    const res = await http.delete<null>(`/channels/${channelId}/messages/${messageId}`);
+  /** C84: yanıt `{ tombstone }` (DM/grup DM'de iz kalır). Liste güncellemesi `message.deleted` olayından gelir. */
+  async remove(channelId: string, messageId: string): Promise<{ tombstone: boolean } | null> {
+    const res = await http.delete<{ tombstone: boolean } | null>(`/channels/${channelId}/messages/${messageId}`);
     return res.data;
+  },
+
+  /** C84 Rev.1: "Bu mesaj silindi" izini yalnız benim ekranımdan kaldırır. */
+  async hideTrace(channelId: string, messageId: string): Promise<void> {
+    await http.delete(`/channels/${channelId}/messages/${messageId}/trace`);
   },
 
   /**

@@ -7,10 +7,6 @@ import { useGuildsStore } from '@/stores/guilds'
 import { guildsApi } from '@/api/guilds'
 import { bannerBackground } from '@/utils/bannerColor'
 import { guildBannerSrc, guildIconSrc } from '@/utils/animatedMedia'
-import { discoveryApi } from '@/api/discovery'
-import { useDiscoverJoin } from '@/composables/useDiscoverJoin'
-import DiscoverGuildCard from '@/views/discover/components/DiscoverGuildCard.vue'
-import type { DiscoveryGuildDto } from '@/types'
 
 const emit = defineEmits<{
   addFriend: []
@@ -24,24 +20,13 @@ const { t } = useI18n()
 const authStore = useAuthStore()
 const guildsStore = useGuildsStore()
 const router = useRouter()
-const { joiningId, joinGuild, goToGuild } = useDiscoverJoin()
 
-// Sprint C18: ortamı olmayan kullanıcıya Keşfet'in ilk 3'ü (sunucu üye sayısına göre sıralıyor).
-// Otomatik katılma yok. Liste boş/hatalıysa blok çizilmez, eski boş metin kalır.
-const suggested = ref<DiscoveryGuildDto[]>([])
-async function loadSuggested() {
-  try {
-    const res = await discoveryApi.listGuilds()
-    suggested.value = res.data.items.slice(0, 3)
-  } catch {
-    suggested.value = []
-  }
-}
+// C18'in "Sana uygun ortamlar" önerisi 2026-12-02'de kaldırıldı: Keşfet hem hızlı aksiyonda hem
+// rail'de var, öneri bloğu yalnız kalabalık yapıyordu.
 
 // Discord göçü bayrağı — yalnız açıkken "Discord'tan İçeri Aktar" hızlı aksiyonu görünür (ServerModal ile aynı kapı).
 const discordImportEnabled = ref(false)
 onMounted(async () => {
-  if (!guildsStore.guilds.length) void loadSuggested()
   try {
     const res = await guildsApi.discordImportStatus()
     discordImportEnabled.value = res.data.enabled === true
@@ -166,33 +151,6 @@ class="flex-1 min-w-0 flex flex-col mb-4 rounded-[var(--kv-radius-lg)] overflow-
 
         <div v-if="!guildsStore.guilds.length">
           <p class="empty-text">{{ t('home.noOrtam') }}</p>
-          <!-- Öneri bloğu: yalnız ortamı yokken; ortama girince guilds dolunca kendiliğinden kaybolur -->
-          <div v-if="suggested.length" class="mt-4">
-            <div class="flex items-center justify-between gap-3 mb-3">
-              <p class="text-[14px] font-semibold" style="color: var(--kv-text-primary);">
-                {{ t('home.suggestedTitle') }}
-              </p>
-              <button
-                type="button"
-                class="text-[13px] font-medium cursor-pointer"
-                style="color: var(--kv-accent-500);"
-                @click="router.push({ name: 'discover' })"
-              >
-                {{ t('home.seeAll') }}
-              </button>
-            </div>
-            <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-              <DiscoverGuildCard
-                v-for="g in suggested"
-                :key="g.id"
-                :guild="g"
-                :joining="joiningId === g.id"
-                animate="always"
-                @join="joinGuild(g)"
-                @open="goToGuild(g.id)"
-              />
-            </div>
-          </div>
         </div>
 
         <div v-else class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">

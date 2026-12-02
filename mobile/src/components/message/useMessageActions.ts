@@ -3,6 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { messagesApi, type MessageDto } from '@/api/messages';
 import { extractErrorMessage } from '@/api/errors';
 import { forgetE2eeMessage } from '@/stores/e2ee';
+import { useMessagesStore } from '@/stores/messages';
 import { showToast } from '@/stores/toast';
 import { t } from '@/i18n';
 
@@ -82,8 +83,14 @@ export function useMessageActions(channelId: string) {
     try {
       for (const m of targets) {
         try {
-          await messagesApi.remove(channelId, m.id);
-          void forgetE2eeMessage(channelId, m.id); // E5a §4.1
+          if (m.deleted) {
+            // C84 Rev.1: iz yalnız benden kalkar. Kaldırma idempotent, olay da gelir; yerelde hemen düşer.
+            await messagesApi.hideTrace(channelId, m.id);
+            useMessagesStore.getState().applyDelete(channelId, m.id, false);
+          } else {
+            await messagesApi.remove(channelId, m.id);
+            void forgetE2eeMessage(channelId, m.id); // E5a §4.1
+          }
           ok += 1;
         } catch {
           // devam: diğerleri silinsin

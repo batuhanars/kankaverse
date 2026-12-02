@@ -492,6 +492,9 @@ export interface MessageDto {
   // C62 §2.3.b — YALNIZ eski üye penceresinde: mesaj ayrıldıktan sonra düzenlendi; içerik/şifre yok (content '').
   // Aktif üyede alan hiç gelmez. Varsa gövde yerine sabit cümle çıkar, e2eeStatus etiketinden ÖNCE bakılır.
   editedAfterLeave?: boolean
+  // C84 — silinmiş mesajın izi (DM/grup DM): gövde yok, "Bu mesaj silindi" çizilir. Silinmemişte alan yok.
+  // DM listesindeki `lastMessage.deleted` de aynı anlamda.
+  deleted?: boolean
 }
 
 // Sprint V2 — Özel kanal üye DTO (GET/POST /channels/:id/members)

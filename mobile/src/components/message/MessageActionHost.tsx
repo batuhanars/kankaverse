@@ -34,6 +34,15 @@ export function MessageActionHost({
   onOpenProfile: (user: MessageAuthorDto) => void;
 }) {
   const many = actions.deleteTargets.length > 1;
+  // C84 Rev.1: yalnız izler seçiliyse silme "benden sil"dir.
+  const onlyTraces = actions.deleteTargets.length > 0 && actions.deleteTargets.every((m) => m.deleted);
+  const confirmMessage = onlyTraces
+    ? many
+      ? t('mobile.select.hideTraceConfirm', { n: actions.deleteTargets.length })
+      : t('message.hideTraceConfirm')
+    : many
+      ? t('mobile.select.deleteConfirm', { n: actions.deleteTargets.length })
+      : t('message.deleteConfirm');
   return (
     <>
       {/* C24: tam liste C23'ün `EmojiGifSheet`i (GIF sekmesi kapalı); seçilen emoji tepki olur. */}
@@ -64,10 +73,8 @@ export function MessageActionHost({
 
       {actions.deleteTargets.length > 0 && (
         <ConfirmDialog
-          message={
-            many ? t('mobile.select.deleteConfirm', { n: actions.deleteTargets.length }) : t('message.deleteConfirm')
-          }
-          confirmLabel={t('message.delete')}
+          message={confirmMessage}
+          confirmLabel={onlyTraces ? t('message.hideTrace') : t('message.delete')}
           loading={actions.deleting}
           onConfirm={() => void actions.confirmDelete()}
           onCancel={() => actions.setDeleteTargets([])}
@@ -103,7 +110,9 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
   const msgs = selection.selected;
   const single = msgs.length === 1 ? msgs[0] : null;
   const isMine = (m: MessageDto) => m.author.id === myId;
-  const canDeleteAll = msgs.every((m) => isMine(m) || !!canDeleteOthers?.(m));
+  // C84 Rev.1: iz ("Bu mesaj silindi") herkes tarafından yalnız kendinden kaldırılır; izde başka eylem yok.
+  const hasTrace = msgs.some((m) => m.deleted);
+  const canDeleteAll = msgs.every((m) => m.deleted || isMine(m) || !!canDeleteOthers?.(m));
   /** Eylemi çalıştır, seçim modunu kapat. */
   const run = (fn: () => void) => () => {
     selection.clear();
@@ -118,7 +127,7 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
       key: 'reply',
       icon: 'arrow-undo-outline',
       label: t('reply.button'),
-      show: !!single && !!onReply && !readOnly,
+      show: !!single && !!onReply && !readOnly && !hasTrace,
       onPress: run(() => single && onReply?.(single)),
     },
     {
@@ -126,7 +135,7 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
       key: 'edit',
       icon: 'pencil-outline',
       label: t('message.edit'),
-      show: !!single && !readOnly && isMine(single),
+      show: !!single && !readOnly && !hasTrace && isMine(single),
       onPress: run(() => single && onEdit(single)),
     },
     {
@@ -141,7 +150,7 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
       key: 'forward',
       icon: 'arrow-redo-outline',
       label: t('message.forward'),
-      show: !readOnly,
+      show: !readOnly && !hasTrace,
       onPress: () => {
         if (msgs.length > FORWARD_MAX) {
           showToast(t('mobile.select.forwardLimit', { n: FORWARD_MAX }));
@@ -204,7 +213,7 @@ export function useSelectionHeader({ actions, selection, readOnly = false, onRep
   return {
     left: () => <SelectionHeaderLeft onClose={selection.clear} />,
     title: () => <SelectionHeaderTitle count={msgs.length} />,
-    right: () => <SelectionHeaderRight actions={barActions} menu={menu} />,
+    right: () => <SelectionHeaderRight actions={barActions} menu={hasTrace ? [] : menu} />,
   };
 }
 
@@ -224,7 +233,7 @@ export function SelectionReactions({
   readOnly?: boolean;
 }) {
   const single = selection.selected.length === 1 ? selection.selected[0] : null;
-  if (!single || readOnly || top === null) return null;
+  if (!single || single.deleted || readOnly || top === null) return null;
   return (
     <QuickReactionStrip
       top={top}

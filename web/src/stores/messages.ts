@@ -5,6 +5,29 @@ import { reachedDeviceBoundary, visibleMessages } from '@kankaverse/e2ee-client'
 import { useE2eeStore } from '@/stores/e2ee'
 import type { MessageDto } from '@/types'
 
+/** C84: yerelde iz hâline çevirme; sunucunun `stripDeleted`'ı ile aynı alanlar boşalır. */
+function toTombstone(m: MessageDto): MessageDto {
+  return {
+    ...m,
+    deleted: true,
+    content: '',
+    attachments: [],
+    reactions: [],
+    embeds: null,
+    mentions: [],
+    mentionsEveryone: false,
+    mentionRoles: [],
+    replyTo: null,
+    replyToId: null,
+    pinnedAt: null,
+    editedAt: null,
+    encrypted: undefined,
+    ciphertext: undefined,
+    frankingTag: undefined,
+    e2eeStatus: undefined,
+  }
+}
+
 export const useMessagesStore = defineStore('messages', () => {
   const messagesByChannel = ref<Record<string, MessageDto[]>>({})
   const hasMoreByChannel = ref<Record<string, boolean>>({})
@@ -113,6 +136,18 @@ export const useMessagesStore = defineStore('messages', () => {
     if (idx !== -1) list.splice(idx, 1)
   }
 
+  /**
+   * C84: silmenin tek giriş noktası (soket olayı + yerel HTTP yanıtı). `tombstone` → mesaj yerinde
+   * kalır, gövdesi soyulur (sunucunun iz DTO'suyla aynı şekil); değilse (ortam kanalı) listeden çıkar.
+   */
+  function applyDelete(channelId: string, messageId: string, tombstone: boolean) {
+    if (!tombstone) return removeMessage(channelId, messageId)
+    const list = messagesByChannel.value[channelId]
+    const idx = list?.findIndex((m) => m.id === messageId) ?? -1
+    if (!list || idx === -1) return
+    list[idx] = toTombstone(list[idx])
+  }
+
   // Sprint V2: reaksiyon güncelle (WS veya optimistik)
   function applyReaction(
     messageId: string,
@@ -168,6 +203,7 @@ export const useMessagesStore = defineStore('messages', () => {
     removePending,
     updateMessage,
     removeMessage,
+    applyDelete,
     applyReaction,
     setPinned,
   }

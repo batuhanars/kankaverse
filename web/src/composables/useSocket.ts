@@ -284,9 +284,24 @@ export function useSocket() {
       } else messagesStore.updateMessage(message)
     })
 
-    socket.on('message.deleted', (data: { messageId: string; channelId: string }) => {
-      messagesStore.removeMessage(data.channelId, data.messageId)
-      void e2eeStore.forgetMessage(data.channelId, data.messageId) // E5a §4.1: yerel düz kayıt da gider
+    socket.on(
+      'message.deleted',
+      (data: { messageId: string; channelId: string; tombstone?: boolean }) => {
+        // C84: DM/grup DM'de iz kalır; eski sunucu alanı göndermez → bugünkü gibi kaldır.
+        messagesStore.applyDelete(data.channelId, data.messageId, data.tombstone === true)
+        void e2eeStore.forgetMessage(data.channelId, data.messageId) // E5a §4.1: yerel düz kayıt da gider
+      },
+    )
+
+    // C84: sohbet açık olmasa da DM listesindeki son mesaj "Bu mesaj silindi" olur.
+    socket.on('dm.message.deleted', (data: { channelId: string; messageId: string }) => {
+      dmStore.markLastDeleted(data.channelId, data.messageId)
+    })
+
+    // C84 Rev.1: izi bu ya da başka cihazımda kendi ekranımdan kaldırdım; yalnız bana gelir.
+    socket.on('message.trace.hidden', (data: { channelId: string; messageId: string }) => {
+      messagesStore.applyDelete(data.channelId, data.messageId, false)
+      dmStore.applyTraceHidden(data.channelId, data.messageId)
     })
 
     socket.on(

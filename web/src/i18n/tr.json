@@ -1119,6 +1119,7 @@
     "close": "Seçimi kapat",
     "limit": "En fazla {n} mesaj seçebilirsin.",
     "deleteConfirm": "{n} mesaj silinsin mi? Bu işlem geri alınamaz.",
+    "hideTraceConfirm": "{n} satır senden silinsin mi?",
     "deletedPartial": "{n} mesajdan {ok} tanesi silindi.",
     "copied": "Kopyalandı.",
     "download": "İndir",
@@ -1143,6 +1144,9 @@
     "delete": "Sil",
     "edited": "(düzenlendi)",
     "editedAfterLeave": "Bu mesaj sen ayrıldıktan sonra düzenlendi",
+    "deletedTrace": "Bu mesaj silindi",
+    "hideTrace": "Benden sil",
+    "hideTraceConfirm": "Bu satır senden silinsin mi?",
     "botBadge": "BOT",
     "receipt": {
       "sent": "Gönderildi",
@@ -1292,8 +1296,6 @@
     "joinOrtamDesc": "Davet koduyla katıl",
     "discoverOrtam": "Ortam Keşfet",
     "discoverOrtamDesc": "Herkese açık topluluklara göz at",
-    "suggestedTitle": "Sana uygun ortamlar",
-    "seeAll": "Tümünü gör",
     "importOrtam": "Discord'tan İçeri Aktar",
     "importOrtamDesc": "Sunucu şablonunu taşı",
     "myOrtamlar": "Ortamların",
@@ -2608,7 +2610,9 @@
     "attachment": {
       "viewImage": "Görseli büyüt",
       "openFile": "Dosyayı aç",
-      "showInChat": "Mesajda göster"
+      "showInChat": "Mesajda göster",
+      "noApp": "Bu dosyayı açabilecek bir uygulama bulunamadı.",
+      "downloadFailed": "Dosya indirilemedi. Tekrar dene."
     },
     "select": {
       "count": "{n} seçili",
@@ -2616,6 +2620,7 @@
       "more": "Diğer seçenekler",
       "limit": "En fazla {n} mesaj seçebilirsin.",
       "deleteConfirm": "{n} mesaj silinsin mi? Bu işlem geri alınamaz.",
+      "hideTraceConfirm": "{n} satır senden silinsin mi?",
       "deletedPartial": "{n} mesajdan {ok} tanesi silindi.",
       "copied": "Kopyalandı.",
       "forwardCount": "{n} mesaj iletilecek.",
