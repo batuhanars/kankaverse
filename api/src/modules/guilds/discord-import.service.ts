@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeService } from '../../shared/realtime/realtime.service';
 import { toGuildDto } from './guilds.service';
@@ -76,6 +76,14 @@ function extractTemplateCode(input: string): string | null {
   return /^[A-Za-z0-9-]{1,64}$/.test(code) ? code : null;
 }
 
+// Şablon çekme: geçici hatalarda (429/5xx/ağ) toplam deneme, bekleme ve zaman aşımı sınırları.
+const TEMPLATE_FETCH_ATTEMPTS = 3;
+const TEMPLATE_FETCH_TIMEOUT_MS = 8000;
+const RETRY_BASE_DELAY_MS = 400;
+const RETRY_MAX_DELAY_MS = 3000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 interface SerializedRole {
   id: number | string;
   name: string;
@@ -99,10 +107,62 @@ interface SerializedChannel {
 
 @Injectable()
 export class DiscordImportService {
+  private readonly logger = new Logger(DiscordImportService.name);
+
   constructor(
     private prisma: PrismaService,
     private realtime: RealtimeService,
   ) {}
+
+  /**
+   * Geçici hatalarda yeniden dener. Proxy Cloudflare Worker'ın paylaşılan IP'lerinden çıktığı
+   * için Discord sık sık 429 döner (2026-12-03, Worker log'unda görüldü); sonraki istek çoğunlukla
+   * başka IP'den geçip başarılı olur. 429'da Discord'un retry_after süresine uyulur (üst sınırlı).
+   * 404 ve diğer 4xx kalıcıdır, denenmez. Son yanıt (ya da ağ hatası) çağırana bırakılır.
+   */
+  private async fetchWithRetry(
+    url: string,
+    headers: Record<string, string>,
+    code: string,
+  ): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+      const last = attempt >= TEMPLATE_FETCH_ATTEMPTS;
+      let res: Response;
+      try {
+        res = await fetch(url, { headers, signal: AbortSignal.timeout(TEMPLATE_FETCH_TIMEOUT_MS) });
+      } catch (err) {
+        this.logger.warn(
+          `Discord şablonu ağ hatası (kod ${code}, deneme ${attempt}/${TEMPLATE_FETCH_ATTEMPTS}): ${(err as Error)?.message}`,
+        );
+        if (last) {
+          throw new BadRequestException({
+            message: 'Discord şablonu alınamadı (ağ hatası).',
+            error: 'TEMPLATE_FETCH_FAILED',
+          });
+        }
+        await sleep(RETRY_BASE_DELAY_MS * attempt);
+        continue;
+      }
+
+      const transient = res.status === 429 || res.status >= 500;
+      if (!transient) return res;
+
+      this.logger.warn(
+        `Discord şablonu ${res.status} (kod ${code}, deneme ${attempt}/${TEMPLATE_FETCH_ATTEMPTS})`,
+      );
+      if (last) return res;
+
+      let waitMs = RETRY_BASE_DELAY_MS * attempt;
+      if (res.status === 429) {
+        // Discord gövdesi: { retry_after: <saniye> }. Worker başlıkları taşımıyor, gövdeyi okuyoruz.
+        const body = (await res.json().catch(() => null)) as { retry_after?: number } | null;
+        if (typeof body?.retry_after === 'number') waitMs = Math.ceil(body.retry_after * 1000);
+      } else {
+        await res.body?.cancel().catch(() => undefined);
+      }
+      await sleep(Math.min(Math.max(waitMs, RETRY_BASE_DELAY_MS), RETRY_MAX_DELAY_MS));
+    }
+  }
 
   /** Discord template API'sinden serialized_source_guild getir. */
   private async fetchTemplate(
@@ -120,15 +180,7 @@ export class DiscordImportService {
     };
     if (proxy && secret) headers['x-proxy-secret'] = secret;
 
-    let res: Response;
-    try {
-      res = await fetch(url, { headers });
-    } catch {
-      throw new BadRequestException({
-        message: 'Discord şablonu alınamadı (ağ hatası).',
-        error: 'TEMPLATE_FETCH_FAILED',
-      });
-    }
+    const res = await this.fetchWithRetry(url, headers, code);
     if (res.status === 404) {
       throw new BadRequestException({
         message: 'Şablon bulunamadı veya süresi dolmuş.',
