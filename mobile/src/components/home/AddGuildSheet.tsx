@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 import { sheetBottomPadding, useSheetInsets } from './sheetInsets';
+import { guildsApi } from '@/api/guilds';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 
@@ -8,14 +10,36 @@ interface Props {
   onClose: () => void;
   onCreate: () => void;
   onJoin: () => void;
+  onImport: () => void;
 }
 
 // Sprint C18: üçüncü seçenek "Ortam keşfet" (mobilde Keşfet'e tek giriş değil, ana ekran öneri bloğu da var).
 // Sprint M1d-A §3 — ray "+" düğmesinin açtığı seçici; web `ServerModal` `choose` adımının mobil
 // karşılığı. Ray 72dp olduğu için "Katıl" ve "Kur" ayrı ayrı iki ray düğmesi yapılmadı.
 // `home.tsx`'ten ayrı dosyaya çıkarıldı (300 satır eşiği).
-export function AddGuildSheet({ visible, onClose, onCreate, onJoin }: Props) {
+//
+// "Discord'dan İçe Aktar" web ile aynı kuralla görünür: yalnız sunucu bayrağı açıkken. Bayrak her
+// açılışta sorulur (ucuz GET); hata olursa seçenek gizli kalır, boş yüzey açılmaz.
+export function AddGuildSheet({ visible, onClose, onCreate, onJoin, onImport }: Props) {
   const bottomInset = useSheetInsets();
+  const [importEnabled, setImportEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    guildsApi
+      .discordImportStatus()
+      .then((enabled) => {
+        if (alive) setImportEnabled(enabled);
+      })
+      .catch(() => {
+        if (alive) setImportEnabled(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [visible]);
+
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
@@ -35,6 +59,13 @@ export function AddGuildSheet({ visible, onClose, onCreate, onJoin }: Props) {
             <Text style={styles.optionTitle}>{t('guild.modal.joinOption')}</Text>
             <Text style={styles.optionDesc}>{t('guild.modal.joinOptionDesc')}</Text>
           </Pressable>
+
+          {importEnabled && (
+            <Pressable style={styles.option} onPress={onImport}>
+              <Text style={styles.optionTitle}>{t('guild.modal.importOption')}</Text>
+              <Text style={styles.optionDesc}>{t('guild.modal.importOptionDesc')}</Text>
+            </Pressable>
+          )}
         </Pressable>
       </Pressable>
     </Modal>

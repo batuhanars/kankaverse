@@ -157,7 +157,7 @@ export default function HomeScreen() {
     fetchGuilds();
   }
 
-  function openAdd(target: '/join-guild' | '/new-guild') {
+  function openAdd(target: '/join-guild' | '/new-guild' | '/import-guild') {
     setAddOpen(false);
     router.push(target);
   }
@@ -556,6 +556,7 @@ export default function HomeScreen() {
         onClose={() => setAddOpen(false)}
         onCreate={() => openAdd('/new-guild')}
         onJoin={() => openAdd('/join-guild')}
+        onImport={() => openAdd('/import-guild')}
       />
     </SafeAreaView>
   );

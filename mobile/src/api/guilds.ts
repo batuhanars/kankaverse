@@ -120,6 +120,21 @@ export const guildsApi = {
     return res.data;
   },
 
+  /**
+   * Discord şablon göçü (yalnız yapı: kategori, kanal, rol). Web `ServerModal` ile aynı uç;
+   * sunucu bayrak kapalıyken 403 FEATURE_DISABLED, doğrulanmamış e-postada EMAIL_NOT_VERIFIED döner.
+   */
+  async importDiscordTemplate(template: string): Promise<GuildSummaryDto> {
+    const res = await http.post<GuildSummaryDto>('/guilds/import/discord-template', { template });
+    return res.data;
+  },
+
+  /** Göç bayrağı açık mı. Yalnız UX: seçenek kapalıyken hiç gösterilmez, kapı sunucuda. */
+  async discordImportStatus(): Promise<boolean> {
+    const res = await http.get<{ enabled: boolean }>('/guilds/import/discord-template');
+    return res.data.enabled === true;
+  },
+
   async previewInvite(code: string): Promise<InvitePreviewDto> {
     const res = await http.get<InvitePreviewDto>(`/invites/${code}`);
     return res.data;
