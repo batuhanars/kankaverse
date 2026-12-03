@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ReportReason, reportsApi } from '@/api/reports';
+import { REPORT_GENERAL_DESCRIPTION_MIN, ReportReason, reportsApi } from '@/api/reports';
 import { collectEvidence } from '@/stores/e2ee';
 import { useMessagesStore } from '@/stores/messages';
 import { useReportStore } from '@/stores/report';
@@ -39,6 +39,10 @@ const DESCRIPTION_MAX = 500;
  * E4 §4.1 — sikayet paneli (web `ReportModal.vue` davranisi). Hedef `useReportStore`dan gelir; panel
  * `(app)/_layout.tsx`te bir kez mount edilir. Mesaj hedefinde (sifreli ve sifresiz) neyin iletilecegi acikca yazilir.
  * Sifreli DM mesajinda gonderimden once yerel depodan kanit toplanir; toplanamazsa sikayet kanitsiz gider.
+ *
+ * C85 genel kip (`targetType: 'GENERAL'`, "Ben" sekmesi): hedef yok, baslik/aciklama genel metinlerle ve
+ * aciklama zorunlu (kirpilmis en az REPORT_GENERAL_DESCRIPTION_MIN). Ayri ekran yazilmadi: sebep listesi ve
+ * gonderim akisi ayni.
  */
 export function ReportSheet() {
   const target = useReportStore((s) => s.target);
@@ -48,6 +52,9 @@ export function ReportSheet() {
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const isGeneral = target?.targetType === 'GENERAL';
+  const descriptionOk = !isGeneral || description.trim().length >= REPORT_GENERAL_DESCRIPTION_MIN;
+  const canSubmit = !!reason && descriptionOk && !submitting;
 
   function dismiss() {
     if (submitting) return;
@@ -58,7 +65,7 @@ export function ReportSheet() {
   }
 
   async function submit() {
-    if (!target || !reason || submitting) return;
+    if (!target || !reason || !canSubmit) return;
     setSubmitting(true);
     setError('');
     const messages = target.channelId ? (useMessagesStore.getState().byChannel[target.channelId]?.messages ?? []) : [];
@@ -91,8 +98,8 @@ export function ReportSheet() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.title}>{t('report.title')}</Text>
-              <Text style={styles.subtitle}>{t('report.subtitle')}</Text>
+              <Text style={styles.title}>{t(isGeneral ? 'report.generalTitle' : 'report.title')}</Text>
+              <Text style={styles.subtitle}>{t(isGeneral ? 'report.generalSubtitle' : 'report.subtitle')}</Text>
 
               {target?.targetType === 'MESSAGE' && (
                 <Text style={styles.notice}>{t('report.evidenceNotice')}</Text>
@@ -120,16 +127,21 @@ export function ReportSheet() {
                 })}
               </View>
 
-              <Text style={styles.label}>{t('report.descriptionLabel')}</Text>
+              <Text style={styles.label}>
+                {t(isGeneral ? 'report.generalDescriptionLabel' : 'report.descriptionLabel')}
+              </Text>
               <TextInput
                 value={description}
                 onChangeText={setDescription}
-                placeholder={t('report.descriptionPlaceholder')}
+                placeholder={t(isGeneral ? 'report.generalDescriptionPlaceholder' : 'report.descriptionPlaceholder')}
                 placeholderTextColor={theme.colors.textMuted}
                 multiline
                 maxLength={DESCRIPTION_MAX}
                 style={styles.input}
               />
+              {isGeneral && !descriptionOk ? (
+                <Text style={styles.hint}>{t('report.generalDescriptionHint')}</Text>
+              ) : null}
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
             </ScrollView>
@@ -140,9 +152,9 @@ export function ReportSheet() {
                 <Text style={styles.cancelText}>{t('common.cancel')}</Text>
               </Pressable>
               <Pressable
-                disabled={!reason || submitting}
+                disabled={!canSubmit}
                 onPress={submit}
-                style={[styles.submitButton, (!reason || submitting) && styles.disabled]}
+                style={[styles.submitButton, !canSubmit && styles.disabled]}
               >
                 {submitting ? (
                   <ActivityIndicator color={theme.colors.textPrimary} />
@@ -217,6 +229,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  hint: { color: theme.colors.textMuted, fontSize: theme.fontSize.xs },
   error: { color: theme.colors.danger, fontSize: theme.fontSize.base },
   actions: {
     flexDirection: 'row',

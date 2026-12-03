@@ -2237,7 +2237,13 @@
     "evidenceNotice": "Şikâyet ettiğinde bu mesaj ve sohbetteki önceki 5 mesaj moderasyon ekibine iletilir.",
     "reportMessage": "Şikâyet et",
     "reportUser": "Kullanıcıyı şikâyet et",
-    "reportGuild": "Ortamı şikâyet et"
+    "reportGuild": "Ortamı şikâyet et",
+    "generalEntry": "Güvenlik endişesi bildir",
+    "generalTitle": "Güvenlik Endişesi Bildir",
+    "generalSubtitle": "Bir çocuğun güvenliğiyle ya da başka bir güvenlik sorunuyla ilgili endişeni buradan bize iletebilirsin. Bildirimin gizli tutulur ve moderasyon ekibi tarafından incelenir. Acil bir tehlike varsa beklemeden 112'yi ara.",
+    "generalDescriptionLabel": "Ne oldu?",
+    "generalDescriptionPlaceholder": "Olanı anlat. Biliyorsan ilgili kullanıcı adını ve ortamı da yaz.",
+    "generalDescriptionHint": "En az 10 karakter."
   },
   "reason": {
     "SPAM": "Spam",
@@ -2274,6 +2280,7 @@
     "loadError": "Kuyruk yüklenemedi.",
     "emptyQueue": "Bekleyen rapor yok.",
     "targetId": "Hedef ID",
+    "reporterId": "Bildiren",
     "evidenceCount": "Kanıt: {n}",
     "evidenceUnverified": "Doğrulanmamış var",
     "evidenceShow": "Kanıtı göster",
@@ -2300,7 +2307,8 @@
       "MESSAGE": "Mesaj",
       "USER": "Kullanıcı",
       "CHANNEL": "Kanal",
-      "GUILD": "Ortam"
+      "GUILD": "Ortam",
+      "GENERAL": "Genel bildirim"
     },
     "action": {
       "WARN": "Uyar",

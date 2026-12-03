@@ -15,7 +15,8 @@ export interface EvidenceCandidate {
 
 export interface ReportTarget {
   targetType: ReportTargetType;
-  targetId: string;
+  /** GENERAL'de yok: hedefsiz bildirim (C85). */
+  targetId?: string;
   /** Yalnız MESSAGE: mesajın kanalı. Şifreli DM'de kanıt için ekrandaki listeye bakılır. */
   channelId?: string;
 }
@@ -36,7 +37,7 @@ export async function gatherEvidence(
   collect: (channelId: string, targetId: string, older: EvidenceCandidate[]) => Promise<ReportEvidenceItem[]>,
   logError: (e: unknown) => void,
 ): Promise<ReportEvidenceItem[] | undefined> {
-  if (target.targetType !== 'MESSAGE' || !target.channelId) return undefined;
+  if (target.targetType !== 'MESSAGE' || !target.channelId || !target.targetId) return undefined;
   const idx = messages.findIndex((m) => m.id === target.targetId);
   if (idx === -1 || !messages[idx].encrypted) return undefined;
   try {
@@ -57,7 +58,8 @@ export function buildReportPayload(
 ): CreateReportPayload {
   return {
     targetType: target.targetType,
-    targetId: target.targetId,
+    // GENERAL'de hedef yok; sunucu alanı zaten yok sayar, yine de gönderilmez.
+    ...(target.targetType === 'GENERAL' ? {} : { targetId: target.targetId }),
     reason,
     description: description.trim() || undefined,
     evidence,

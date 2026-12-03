@@ -739,6 +739,7 @@ enum ReportTarget {
   USER
   CHANNEL
   GUILD
+  GENERAL // C85: hedefsiz güvenlik bildirimi; targetId = bildiren (hedef DEĞİL)
 }
 
 enum ReportStatus {

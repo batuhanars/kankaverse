@@ -94,6 +94,20 @@ describe('buildReportPayload', () => {
   });
 });
 
+describe('buildReportPayload (C85 genel bildirim)', () => {
+  it('GENERAL: targetId yuke girmez, aciklama kirpilir', () => {
+    const p = buildReportPayload({ targetType: 'GENERAL' }, 'MINOR_SAFETY', '  bir sey oldu  ', undefined);
+    expect(p).toEqual({ targetType: 'GENERAL', reason: 'MINOR_SAFETY', description: 'bir sey oldu', evidence: undefined });
+    expect(p).not.toHaveProperty('targetId');
+  });
+
+  it('GENERAL: kanit toplanmaz', async () => {
+    const collect = vi.fn();
+    expect(await gatherEvidence({ targetType: 'GENERAL' }, [], collect, () => {})).toBeUndefined();
+    expect(collect).not.toHaveBeenCalled();
+  });
+});
+
 describe('canReportMessage', () => {
   it('kendi mesajinda sikayet ogesi yok', () => {
     expect(canReportMessage('me', 'me')).toBe(false);

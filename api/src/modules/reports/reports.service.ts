@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateReportDto } from './dto/create-report.dto';
+import { CreateReportDto, REPORT_GENERAL_DESCRIPTION_MIN } from './dto/create-report.dto';
 import { ReportReason } from '@prisma/client';
 import { EvidenceRow, ReportEvidenceService } from './report-evidence.service';
 
@@ -37,11 +37,32 @@ export class ReportsService {
 
   async create(reporterId: string, dto: CreateReportDto) {
     const priority = calcPriority(dto.reason);
+    const isGeneral = dto.targetType === 'GENERAL';
+    const description = dto.description?.trim() || null;
+
+    // C85 §1.2: hedefsiz bildirimde açıklama tek bilgidir → zorunlu. `targetId` istemciden ALINMAZ;
+    // sütun boş kalamadığı için bildiren yazılır. Bu bir HEDEF DEĞİL: moderasyon `targetUserOf`
+    // GENERAL'de null döner, bildirene aksiyon bağlanmaz.
+    if (isGeneral && (description?.length ?? 0) < REPORT_GENERAL_DESCRIPTION_MIN) {
+      throw new BadRequestException({
+        message: `Lütfen ne olduğunu en az ${REPORT_GENERAL_DESCRIPTION_MIN} karakterle anlat.`,
+        error: 'REPORT_DESCRIPTION_REQUIRED',
+      });
+    }
+    // Diğer hedeflerde DTO `targetId`'yi zorunlu kılar (ValidateIf). Buradaki kontrol ikinci kilit:
+    // hedef eksikse bildireni hedef yapmak yerine açıkça reddedilir.
+    if (!isGeneral && !dto.targetId) {
+      throw new BadRequestException({
+        message: 'Şikâyet hedefi eksik.',
+        error: 'REPORT_TARGET_REQUIRED',
+      });
+    }
+    const targetId = isGeneral ? reporterId : (dto.targetId as string);
 
     // contextSnapshot = YALNIZCA minimal referans — içerik `ReportEvidence`'ta
     const contextSnapshot: Record<string, string> = {
       targetType: dto.targetType,
-      targetId: dto.targetId,
+      targetId,
       reason: dto.reason,
       reportedAt: new Date().toISOString(),
     };
@@ -50,7 +71,7 @@ export class ReportsService {
     // "webhook mesajı, sorumlu: X" görür. Snapshot'a içerik girmez, yalnız iki referans.
     if (dto.targetType === 'MESSAGE') {
       const target = await this.prisma.message.findUnique({
-        where: { id: dto.targetId },
+        where: { id: targetId },
         select: { webhookId: true, authorId: true },
       });
       if (target?.webhookId) {
@@ -63,16 +84,16 @@ export class ReportsService {
     // Önceliklendirme (calcPriority) kanıttan etkilenmez.
     const evidence: EvidenceRow[] =
       dto.targetType === 'MESSAGE'
-        ? await this.evidenceService.build(reporterId, dto.targetId, dto.evidence)
+        ? await this.evidenceService.build(reporterId, targetId, dto.evidence)
         : [];
 
     const report = await this.prisma.report.create({
       data: {
         reporterId,
         targetType: dto.targetType,
-        targetId: dto.targetId,
+        targetId,
         reason: dto.reason,
-        description: dto.description ?? null,
+        description,
         status: 'OPEN',
         priority,
         contextSnapshot,

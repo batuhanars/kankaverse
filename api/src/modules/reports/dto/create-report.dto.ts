@@ -9,6 +9,7 @@ import {
   IsInt,
   Min,
   IsBase64,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -40,20 +41,32 @@ export class ReportEvidenceItemDto {
   fk?: string;
 }
 
+/** C85: hedefsiz bildirimde açıklama tek bilgidir; kırpılmış hâli en az bu kadar olmalı. */
+export const REPORT_GENERAL_DESCRIPTION_MIN = 10;
+
+const isGeneral = (o: CreateReportDto) => o.targetType === ReportTarget.GENERAL;
+
 export class CreateReportDto {
   @ApiProperty({ enum: ReportTarget })
   @IsEnum(ReportTarget)
   targetType: ReportTarget;
 
-  @ApiProperty()
+  // C85: GENERAL'de istenmez (gelirse yok sayılır, sunucu bildireni yazar). Diğer hedeflerde zorunlu.
+  @ApiPropertyOptional({ description: 'GENERAL dışındaki hedeflerde zorunlu' })
+  @ValidateIf((o: CreateReportDto) => !isGeneral(o))
   @IsString()
-  targetId: string;
+  targetId?: string;
 
   @ApiProperty({ enum: ReportReason })
   @IsEnum(ReportReason)
   reason: ReportReason;
 
-  @ApiPropertyOptional({ maxLength: 500 })
+  // C85: GENERAL'de zorunlu. Kural serviste (`ReportsService.create`): class-validator'da birden fazla
+  // `ValidateIf` alanın TÜM kurallarını birlikte atlar, 500 sınırı diğer hedeflerde sessizce düşerdi.
+  @ApiPropertyOptional({
+    maxLength: 500,
+    description: `GENERAL hedefinde zorunlu (kırpılmış en az ${REPORT_GENERAL_DESCRIPTION_MIN} karakter)`,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(500)

@@ -43,3 +43,26 @@ describe('frankingTag DTO kuralı (E4 §3.2): tam 32 bayt base64', () => {
     },
   );
 });
+
+describe('CreateReportDto.targetId (C85 hedefsiz bildirim)', () => {
+  it('GENERAL: targetId olmadan geçer', async () => {
+    const dto = plainToInstance(CreateReportDto, {
+      targetType: 'GENERAL',
+      reason: 'MINOR_SAFETY',
+      description: 'bir şey oldu, anlatıyorum',
+    });
+    expect(await validate(dto)).toHaveLength(0);
+  });
+
+  it('GENERAL dışı: targetId hâlâ zorunlu', async () => {
+    const dto = plainToInstance(CreateReportDto, { targetType: 'USER', reason: 'SPAM' });
+    const errors = await validate(dto);
+    expect(errors.map((e) => e.property)).toContain('targetId');
+  });
+
+  it('GENERAL dışı: açıklama 500 sınırı korunur', async () => {
+    const dto = plainToInstance(CreateReportDto, { ...base, description: 'x'.repeat(501) });
+    const errors = await validate(dto);
+    expect(errors.map((e) => e.property)).toContain('description');
+  });
+});

@@ -223,9 +223,10 @@ function broadcasterSources(sources: string[]): string {
           </span>
         </div>
 
-        <!-- Hedef ID (kullanıcı hedefli değilse sadece ID göster) -->
+        <!-- Hedef ID (kullanıcı hedefli değilse sadece ID göster). C85: GENERAL'de hedef yok,
+             sunucu targetId'ye bildireni yazar → etiket "Bildiren" (hedef sanılıp işlem yapılmasın). -->
         <div class="mb-2 text-[13px]" style="color: var(--kv-text-body);">
-          <span style="color: var(--kv-text-muted);">{{ t('moderation.targetId') }}: </span>
+          <span style="color: var(--kv-text-muted);">{{ report.targetType === 'GENERAL' ? t('moderation.reporterId') : t('moderation.targetId') }}: </span>
           <code class="text-[12px]" style="font-family: var(--kv-font-mono);">{{ report.targetId }}</code>
         </div>
 

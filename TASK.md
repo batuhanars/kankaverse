@@ -4708,3 +4708,15 @@ başka bir sebeple (ör. D62 arama reddetme) zaten geçilecekse aynı turda çö
 - [x] Aşama 2: dosyayı Android'le açma, `expo-intent-launcher` (§2.2)
 - [x] Rev.1: izi kendinden silme (§1.4) — api + migration + web + mobil; testler/derleme geçti
 - [ ] Aşama 2 sahip cihaz turu (§3)
+
+## Sprint C85 — Hedefsiz güvenlik bildirimi (Play Çocuk Güvenliği Standartları) — 2026-12-03
+
+> Sözleşme: `contracts/SPRINT_C85_GENERAL_SAFETY_REPORT_CONTRACT.md`. api + mobil + web (moderasyon kuyruğu). R7: şikâyet DTO/servisi sahip onayı olmadan deploy edilmez. AAB 107'ye girer (107 henüz yüklenmedi).
+
+- [x] api: `ReportTarget.GENERAL` + migration, DTO (GENERAL'de targetId yok), servis (açıklama zorunlu, targetId = bildiren) (§1)
+- [x] mobil: "Ben" sekmesi satırı + `ReportSheet` genel kipi (§2)
+- [x] web: moderasyon kuyruğunda GENERAL etiketi + "Bildiren" (§3)
+- [x] doğrulama: api jest + tsc, web vue-tsc -b + eslint + vite build, mobil typecheck + lint + vitest
+- [ ] R7 sahip diff onayı → commit + deploy
+- [ ] AAB 107 yeniden derleme + Play gönderimi (§5)
+- [ ] sahip cihaz turu: Ben → Güvenlik endişesi bildir → kuyrukta görünüyor

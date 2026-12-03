@@ -6,6 +6,8 @@ export const ReportTargetType = {
   USER: 'USER',
   CHANNEL: 'CHANNEL',
   GUILD: 'GUILD',
+  // C85: hedefsiz güvenlik bildirimi (yalnız mobil "Ben" sekmesinden). Sunucu targetId'ye BİLDİRENİ yazar.
+  GENERAL: 'GENERAL',
 } as const
 export type ReportTargetType = (typeof ReportTargetType)[keyof typeof ReportTargetType]
 

@@ -6,6 +6,8 @@ export const ReportTargetType = {
   USER: 'USER',
   CHANNEL: 'CHANNEL',
   GUILD: 'GUILD',
+  // C85: hedefsiz güvenlik bildirimi ("Ben" sekmesi). targetId gönderilmez, açıklama zorunlu.
+  GENERAL: 'GENERAL',
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- enum-like const+type deseni, bkz. api/channels.ts
 export type ReportTargetType = (typeof ReportTargetType)[keyof typeof ReportTargetType];
@@ -32,11 +34,15 @@ export interface ReportEvidenceItem {
 
 export interface CreateReportPayload {
   targetType: ReportTargetType;
-  targetId: string;
+  /** GENERAL'de yok (sunucu bildireni yazar). */
+  targetId?: string;
   reason: ReportReason;
   description?: string;
   evidence?: ReportEvidenceItem[];
 }
+
+/** C85: sunucu `REPORT_GENERAL_DESCRIPTION_MIN` aynası (kırpılmış açıklama). Kaynak DTO, burası yalnız UX. */
+export const REPORT_GENERAL_DESCRIPTION_MIN = 10;
 
 export const reportsApi = {
   async createReport(payload: CreateReportPayload): Promise<null> {

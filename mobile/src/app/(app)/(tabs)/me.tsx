@@ -11,6 +11,7 @@ import { FriendsRow } from '@/components/me/FriendsRow';
 import { ReactionNotificationsRow } from '@/components/me/ReactionNotificationsRow';
 import { NotificationPreviewRow } from '@/components/me/NotificationPreviewRow';
 import { useFriendsStore } from '@/stores/friends';
+import { useReportStore } from '@/stores/report';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 
@@ -115,10 +116,22 @@ export default function MeScreen() {
               Bildirimler sekmesindeki uyarı şeridi YALNIZ izin kapalıyken çıkıyor; bu satır ise
               HER ZAMAN duruyor, çünkü kullanıcı izni açıkken de ses/titreşim gibi sistem tarafı
               ayarları değiştirmek isteyebilir. Uygulama içi ayar DEĞİL, sistem ayarlarını açar. */}
-          <Pressable onPress={() => void Linking.openSettings()} style={styles.menuRow}>
+          <Pressable onPress={() => void Linking.openSettings()} style={[styles.menuRow, styles.menuRowDivider]}>
             <Ionicons name="notifications-outline" size={20} color={theme.colors.textSecondary} />
             <Text style={styles.menuLabel}>{t('mobile.notificationsPermission.systemRow')}</Text>
             <Ionicons name="open-outline" size={16} color={theme.colors.textMuted} />
+          </Pressable>
+          {/* C85: hedefsiz güvenlik bildirimi (Play Çocuk Güvenliği Standartları: uygulamadan çıkmadan
+              bildirim). Menüye gömülü DEĞİL, her zaman görünür; mesajı/DM'i olmayan hesap da bulur.
+              Panel `(app)/_layout.tsx`teki ortak `ReportSheet`, genel kipte açılır. */}
+          <Pressable
+            onPress={() => useReportStore.getState().openReport({ targetType: 'GENERAL' })}
+            style={styles.menuRow}
+            accessibilityRole="button"
+          >
+            <Ionicons name="shield-outline" size={20} color={theme.colors.textSecondary} />
+            <Text style={styles.menuLabel}>{t('report.generalEntry')}</Text>
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
           </Pressable>
         </View>
 
