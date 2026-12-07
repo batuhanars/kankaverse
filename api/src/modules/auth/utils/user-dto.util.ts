@@ -7,6 +7,7 @@ export function toUserDto(
   animatedAllowed: boolean,
   aiVideoAllowed = false,
   aiVideoPreview = false,
+  aiVideoWelcomeCredits = 0,
 ) {
   return {
     id: user.id,
@@ -45,5 +46,7 @@ export function toUserDto(
     aiVideoAllowed,
     // C33: pasif tanıtım ipucu (canPreviewAiVideo; reşit + bayrak açık). Kilitli modda istemci hiç istek atmaz.
     aiVideoPreview,
+    // C86: e-postasını doğrulayınca kazanacağı hediye kredi (doğrulanmamış + uygun ise >0, değilse 0). Arayüz ipucu.
+    aiVideoWelcomeCredits,
   };
 }

@@ -24,6 +24,8 @@ import { useAiVideoViewer } from '@/composables/useAiVideoViewer'
 import { aiVideoApi, type AiVideoDto } from '@/api/aiVideo'
 import { useE2eeStore } from '@/stores/e2ee'
 import { useToastStore } from '@/stores/toast'
+import { useAuthStore } from '@/stores/auth'
+import { authApi } from '@/api/auth'
 
 const props = defineProps<{ mode: 'chat' | 'media' | 'view'; initialId?: string }>()
 const emit = defineEmits<{ close: []; use: [file: File]; send: [attachmentId: string] }>()
@@ -39,6 +41,26 @@ function joinAccessGuild() {
 }
 
 const { t } = useI18n()
+
+// C86: doğrulanmamış kullanıcı pencereden doğrulama e-postası ister (hediye kredi metniyle)
+const authStore = useAuthStore()
+const unverified = computed(() => authStore.user?.emailVerified === false)
+const verifyBusy = ref(false)
+const verifySent = ref(false)
+async function sendVerification() {
+  verifyBusy.value = true
+  try {
+    await authApi.resendVerification()
+    verifySent.value = true
+  } catch (e: unknown) {
+    const data = (e as { response?: { data?: { error?: string; message?: string } } }).response?.data
+    if (data?.error === 'EMAIL_ALREADY_VERIFIED') verifySent.value = true
+    else toast.error(data?.message ?? t('common.error'))
+  } finally {
+    verifyBusy.value = false
+  }
+}
+
 const ai = useAiVideo()
 const form = ai.form
 const refs = ai.refs
@@ -346,8 +368,13 @@ async function onPickTarget(channelId: string) {
           :invite-code="form.options.value?.accessInviteCode ?? null"
           :grant="form.options.value?.grant ?? null"
           :has-video="refs.hasVideo.value"
+          :unverified="unverified"
+          :welcome-credits="authStore.user?.aiVideoWelcomeCredits ?? 0"
+          :verify-busy="verifyBusy"
+          :verify-sent="verifySent"
           @submit="ai.submit"
           @join="joinAccessGuild"
+          @verify="sendVerification"
         />
         <p v-if="ai.error.value" class="text-[13px]" style="color: var(--kv-danger);">{{ ai.error.value }}</p>
       </div>

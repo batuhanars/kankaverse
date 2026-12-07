@@ -1,5 +1,9 @@
 import { Prisma } from '@prisma/client';
-import { grantWelcomeAiVideoCredits, WELCOME_GRANT_NOTE } from './ai-video-welcome';
+import {
+  grantWelcomeAiVideoCredits,
+  welcomeCreditsHint,
+  WELCOME_GRANT_NOTE,
+} from './ai-video-welcome';
 
 function setup(opts: { enabled?: boolean; welcome?: number; existing?: boolean } = {}) {
   const prisma = {
@@ -77,5 +81,31 @@ describe('grantWelcomeAiVideoCredits (C86)', () => {
       new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }),
     );
     expect(await grantWelcomeAiVideoCredits(prisma as any, config as any, ADULT)).toBe(false);
+  });
+});
+
+describe('welcomeCreditsHint (C86 arayuz ipucu)', () => {
+  it('dogrulanmamis + uygun: hediye miktari', async () => {
+    const { prisma, config } = setup();
+    const user = { ...ADULT, emailVerifiedAt: null };
+    expect(await welcomeCreditsHint(prisma as any, config as any, user)).toBe(50);
+  });
+
+  it('dogrulanmis: 0 ve sorgu atilmaz', async () => {
+    const { prisma, config } = setup();
+    const user = { ...ADULT, emailVerifiedAt: new Date() };
+    expect(await welcomeCreditsHint(prisma as any, config as any, user)).toBe(0);
+    expect(prisma.aiVideoGrant.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('dogrulanmamis ama hak kaydi var ya da resit degil: 0', async () => {
+    const withGrant = setup({ existing: true });
+    const unverified = { ...ADULT, emailVerifiedAt: null };
+    expect(
+      await welcomeCreditsHint(withGrant.prisma as any, withGrant.config as any, unverified),
+    ).toBe(0);
+    const minor = setup();
+    const minorUser = { ...unverified, isMinor: true };
+    expect(await welcomeCreditsHint(minor.prisma as any, minor.config as any, minorUser)).toBe(0);
   });
 });

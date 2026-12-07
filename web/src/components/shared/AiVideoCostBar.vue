@@ -20,8 +20,12 @@ const props = defineProps<{
   grant?: AiVideoGrantInfo | null // C40/C43: hakla erişene kullanılan/tanımlanan kredi satırı (hak yoksa satır yok)
   inProgress?: boolean // C43: etkin üretim varken Oluştur kapalı + not
   hasVideo?: boolean // C42: girdi videosu da ücretlendirilir notu
+  unverified?: boolean // C86: e-posta doğrulanmamış; not doğrulamaya (ve varsa hediyeye) çağırır
+  welcomeCredits?: number // C86: doğrulayınca kazanılacak hediye kredi; 0 ise düz doğrulama notu
+  verifyBusy?: boolean
+  verifySent?: boolean
 }>()
-const emit = defineEmits<{ submit: []; join: [] }>()
+const emit = defineEmits<{ submit: []; join: []; verify: [] }>()
 
 const { t, n } = useI18n()
 const num = (v: number) => n(v, { maximumFractionDigits: 0 })
@@ -75,7 +79,16 @@ const disabled = computed(
       {{ t('aiVideo.grantLine', { used: num(grant.usedCredits), budget: num(grant.budgetCredits) }) }}
       <template v-if="grantExpiry"> · {{ t('aiVideo.grantExpiry', { date: grantExpiry }) }}</template>
     </p>
-    <template v-if="locked">
+    <template v-if="locked && unverified">
+      <p class="text-[13px]" style="color: var(--kv-text-secondary);">
+        {{ welcomeCredits ? t('aiVideo.verifyEmailWelcome', { credits: num(welcomeCredits) }) : t('aiVideo.verifyEmailNote') }}
+      </p>
+      <p v-if="verifySent" class="text-[13px]" style="color: var(--kv-text-muted);">{{ t('emailVerification.resendSuccess') }}</p>
+      <div v-else class="pt-1">
+        <KvButton size="sm" :loading="verifyBusy" @click="emit('verify')">{{ t('aiVideo.verifyEmailSend') }}</KvButton>
+      </div>
+    </template>
+    <template v-else-if="locked">
       <p class="text-[13px]" style="color: var(--kv-text-secondary);">
         {{ inviteCode ? t('aiVideo.lockedNoteInvite') : t('aiVideo.lockedNote') }}
       </p>

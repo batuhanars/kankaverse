@@ -20,6 +20,8 @@ interface Props {
   locked?: boolean;
   /** E-posta doğrulanmamış: kredi satırı yerine doğrulama notu. */
   unverified?: boolean;
+  /** C86: doğrulayınca kazanılacak hediye kredi; >0 ise not hediyeyi söyler. */
+  welcomeCredits?: number;
   /** C40/C43: hakla erişene kullanılan/tanımlanan kredi satırı (hak yoksa null, satır yok). */
   grant?: { usedCredits: number; remainingCredits: number; budgetCredits: number; expiresAt: string | null } | null;
   onSubmit: () => void;
@@ -85,7 +87,12 @@ export function AiVideoCostBar(p: Props) {
       ) : null}
       {p.unverified ? (
         // Doğrulanmamış hesapta sunucu seçenekleri de vermiyor (VerifiedEmailGuard); boş formun sebebi yazılır.
-        <Text style={styles.failed}>{t('aiVideo.verifyEmailNote')}</Text>
+        // C86: hediye varsa söylenir (ücretsiz kredi; ödeme/davet yönlendirmesi değil). Gönder düğmesi üstteki bantta.
+        <Text style={styles.failed}>
+          {p.welcomeCredits
+            ? t('aiVideo.verifyEmailWelcome', { credits: formatCreditNumber(p.welcomeCredits) })
+            : t('aiVideo.verifyEmailNote')}
+        </Text>
       ) : p.locked ? (
         // Hakkı olmayan kullanıcı formu normal görür, kredisi 0. Play kuralı: davet/ödeme yönlendirmesi yok.
         <>

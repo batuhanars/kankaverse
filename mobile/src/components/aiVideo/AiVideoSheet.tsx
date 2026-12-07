@@ -95,6 +95,7 @@ function SheetBody({
   const keyboard = useKeyboardVisible();
   const ai = useAiVideo();
   const unverified = useAuthStore((s) => s.user?.emailVerified === false);
+  const welcomeCredits = useAuthStore((s) => s.user?.aiVideoWelcomeCredits ?? 0);
   const [confirmClear, setConfirmClear] = useState(false);
   const [picking, setPicking] = useState(false);
   const [sendingTo, setSendingTo] = useState(false);
@@ -307,6 +308,7 @@ function SheetBody({
               error={ai.error}
               locked={ai.locked}
               unverified={unverified}
+              welcomeCredits={welcomeCredits}
               grant={form.options?.grant ?? null}
               onSubmit={() => void ai.submit()}
             />
