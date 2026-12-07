@@ -576,3 +576,74 @@ describe('AuthService.refresh — D108 yarış / grace', () => {
     expect(e2eeMock.revokeOps).not.toHaveBeenCalled();
   });
 });
+
+// ── C86: e-posta doğrulama hediyesi yalnız İLK doğrulamada (R7) ─────────────────
+
+describe('AuthService — C86 hoş geldin kredisi tetikleyicisi', () => {
+  const welcome = jest.requireActual('../ai-video/ai-video-welcome');
+  let grantSpy: jest.SpyInstance;
+
+  function setup(verifiedBefore: Date | null) {
+    const prismaMock = {
+      ...makePrismaMock(),
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u1',
+          isMinor: false,
+          deletedAt: null,
+          emailVerifiedAt: verifiedBefore,
+        }),
+        findFirst: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue({ id: 'u1', isMinor: false, deletedAt: null }),
+      },
+      authToken: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 't1',
+          userId: 'u1',
+          payload: 'yeni@ornek.com',
+          usedAt: null,
+          expiresAt: new Date(Date.now() + 60_000),
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const service = makeService(prismaMock);
+    jest.spyOn(service as any, 'userDto').mockResolvedValue({ id: 'u1' });
+    return { prismaMock, service };
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    grantSpy = jest.spyOn(welcome, 'grantWelcomeAiVideoCredits').mockResolvedValue(true);
+  });
+  afterEach(() => grantSpy.mockRestore());
+
+  it('doğrulama bağlantısı → hediye denenir', async () => {
+    const { service } = setup(null);
+    await service.verifyEmail('x'.repeat(40));
+    expect(grantSpy).toHaveBeenCalledTimes(1);
+    expect(grantSpy.mock.calls[0][2]).toMatchObject({ id: 'u1' });
+  });
+
+  it('hediye hata verse de doğrulama başarılı döner', async () => {
+    const { service } = setup(null);
+    grantSpy.mockRejectedValue(new Error('db'));
+    await expect(service.verifyEmail('x'.repeat(40))).resolves.toEqual({ user: { id: 'u1' } });
+  });
+
+  it('parola sıfırlama: doğrulanmamış hesapta hediye denenir, doğrulanmışta denenmez', async () => {
+    const dto = { token: 'x'.repeat(40), newPassword: 'yeni-sifre-456' } as never;
+    await setup(null).service.resetPassword(dto);
+    expect(grantSpy).toHaveBeenCalledTimes(1);
+    grantSpy.mockClear();
+    await setup(new Date()).service.resetPassword(dto);
+    expect(grantSpy).not.toHaveBeenCalled();
+  });
+
+  it('e-posta değişimi: önceden doğrulanmış hesapta hediye denenmez', async () => {
+    await setup(new Date()).service.confirmEmailChange('x'.repeat(40));
+    expect(grantSpy).not.toHaveBeenCalled();
+    await setup(null).service.confirmEmailChange('x'.repeat(40));
+    expect(grantSpy).toHaveBeenCalledTimes(1);
+  });
+});

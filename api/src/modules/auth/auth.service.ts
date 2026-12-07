@@ -48,6 +48,7 @@ import {
 import { validateBirthDate, calculateIsMinor } from './utils/birthdate.util';
 import { toUserDto } from './utils/user-dto.util';
 import { canPreviewAiVideo, canUseAiVideo } from '../ai-video/ai-video-access';
+import { grantWelcomeAiVideoCredits } from '../ai-video/ai-video-welcome';
 import { encryptSecret, decryptSecret } from '../../common/utils/crypto.util';
 import { generateFriendCode } from './utils/friend-code.util';
 
@@ -622,7 +623,25 @@ export class AuthService implements OnModuleInit {
       where: { id: user.id },
       data: { emailVerifiedAt: new Date() },
     });
+    // Hediye DTO'dan önce: yanıttaki aiVideoAllowed yeni hakkı hemen yansıtsın.
+    await this.grantWelcomeCreditsSafe(updated);
     return { user: await this.userDto(updated) };
+  }
+
+  /**
+   * C86: e-posta İLK KEZ doğrulandığında (emailVerifiedAt null → dolu) çağrılır. Hediye hatası doğrulamayı
+   * asla bozmaz: yutulur ve loglanır (kullanıcıya hata dönmez, admin elle verebilir).
+   */
+  private async grantWelcomeCreditsSafe(user: {
+    id: string;
+    isMinor: boolean;
+    deletedAt: Date | null;
+  }): Promise<void> {
+    try {
+      await grantWelcomeAiVideoCredits(this.prisma, this.config, user);
+    } catch (err) {
+      this.logger.warn(`Hoş geldin kredisi yazılamadı (user=${user.id}): ${String(err)}`);
+    }
   }
 
   async resendVerification(userId: string) {
@@ -658,6 +677,11 @@ export class AuthService implements OnModuleInit {
   async resetPassword(dto: ResetPasswordDto) {
     const token = await this.consumeAuthToken(dto.token, AuthTokenType.PASSWORD_RESET);
     const newHash = await argon2.hash(dto.newPassword, ARGON2_OPTIONS);
+    // C86: sıfırlama bağlantısı da e-postayı kanıtlar; hediye yalnız ilk doğrulamada.
+    const before = await this.prisma.user.findUnique({
+      where: { id: token.userId },
+      select: { id: true, isMinor: true, deletedAt: true, emailVerifiedAt: true },
+    });
 
     await this.revokeWithDevices(
       { userId: token.userId },
@@ -670,6 +694,7 @@ export class AuthService implements OnModuleInit {
         data: { revokedAt: new Date() },
       }),
     );
+    if (before && before.emailVerifiedAt === null) await this.grantWelcomeCreditsSafe(before);
     return null;
   }
 
@@ -917,10 +942,16 @@ export class AuthService implements OnModuleInit {
       });
     }
 
+    const before = await this.prisma.user.findUnique({
+      where: { id: token.userId },
+      select: { emailVerifiedAt: true },
+    });
     const updated = await this.prisma.user.update({
       where: { id: token.userId },
       data: { email: token.payload, emailVerifiedAt: new Date() },
     });
+    // C86: doğrulanmamış hesap yeni adresini doğrularsa bu da ilk doğrulamadır.
+    if (before && before.emailVerifiedAt === null) await this.grantWelcomeCreditsSafe(updated);
     return { user: await this.userDto(updated) };
   }
 

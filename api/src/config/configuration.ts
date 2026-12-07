@@ -210,6 +210,8 @@ export default () => {
         .filter((k) => k.length > 0),
       // C33: kullanıcıya görünen birim "kredi"; 1 kredi = bu kadar mikro-USD (10000 = 0,01 $)
       creditMicroUsd: parseInt(process.env.AI_VIDEO_CREDIT_MICRO_USD ?? '10000', 10) || 10000,
+      // C86: e-postasını ilk kez doğrulayana tek seferlik hediye kredi. 0 = kapalı; geçersiz değer 0'a düşer
+      welcomeCredits: Math.max(0, parseInt(process.env.AI_VIDEO_WELCOME_CREDITS ?? '50', 10) || 0),
       // C39: kilitli kullanıcıya "Ortama katıl" düğmesi için davet kodu. boş env değeri varsayılana düşer
       accessInviteCode: process.env.AI_VIDEO_ACCESS_INVITE_CODE?.trim() || 'QGJVTH5K',
     },
