@@ -1,5 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SelectSheet } from '@/components/guild/SelectSheet';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 import { AiVideoAttachments } from './AiVideoAttachments';
@@ -8,20 +10,46 @@ import { AiVideoPrompt } from './AiVideoPrompt';
 import { Segmented } from './Segmented';
 import type { useAiVideo } from './useAiVideo';
 
-/** Birden çok model açıksa seçici (etiket; sessiz modele "sessiz" eki); tek modelde bilgi gösterilmez (C42 §2). */
+/**
+ * Birden çok model açıksa seçici (etiket; sessiz modele "sessiz" eki); tek modelde bilgi gösterilmez (C42 §2).
+ * 2026-12-08: model sayısı arttı, parçalı düğmeler yerine kapalı seçim kutusu + alttan panel (sahip isteği).
+ */
 function ModelRow({ ai }: { ai: ReturnType<typeof useAiVideo> }) {
   const { form } = ai;
+  const [open, setOpen] = useState(false);
   const models = form.options?.models ?? [];
   if (models.length < 2) return null;
   const audioLabel = (m: { audio: string; label: string }) =>
     m.audio === 'none' ? t('aiVideo.audioNone', { label: m.label }) : m.label;
+  const current = models.find((m) => m.key === form.model);
   return (
-    <Segmented
-      label={t('aiVideo.modelLabel')}
-      options={models.map((m) => ({ value: m.key, text: audioLabel(m) }))}
-      value={form.model}
-      onChange={form.pickModel}
-    />
+    <View style={styles.field}>
+      <Text style={styles.label}>{t('aiVideo.modelLabel')}</Text>
+      <Pressable
+        onPress={() => setOpen(true)}
+        style={styles.select}
+        accessibilityRole="button"
+        accessibilityLabel={t('aiVideo.modelLabel')}
+        accessibilityValue={{ text: current ? audioLabel(current) : '' }}
+      >
+        <Text style={styles.selectValue} numberOfLines={1}>
+          {current ? audioLabel(current) : ''}
+        </Text>
+        <Ionicons name="chevron-down" size={18} color={theme.colors.textMuted} />
+      </Pressable>
+      {open ? (
+        <SelectSheet
+          title={t('aiVideo.modelLabel')}
+          options={models.map((m) => ({ value: m.key, label: audioLabel(m) }))}
+          selected={form.model}
+          onSelect={(key) => {
+            setOpen(false);
+            form.pickModel(key);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -132,6 +160,18 @@ const styles = StyleSheet.create({
   group: { gap: 14 },
   field: { gap: 6 },
   label: { color: theme.colors.textSecondary, fontSize: theme.fontSize.sm, fontWeight: '600' },
+  select: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: theme.layout.inputMinHeight,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.borderStrong,
+    backgroundColor: theme.colors.bgElevated,
+  },
+  selectValue: { flex: 1, color: theme.colors.textPrimary, fontSize: theme.fontSize.base },
   hint: { color: theme.colors.textMuted, fontSize: theme.fontSize.xs, marginTop: -6 },
   warn: {
     flexDirection: 'row',

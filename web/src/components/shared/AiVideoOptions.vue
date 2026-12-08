@@ -36,6 +36,12 @@ const ratioLabel = (r: string) => {
   const key = `aiVideo.ratio.r${r.replace(":", "x")}`
   return i18n.te(key) ? t(key) : r
 }
+const modelOptions = computed(() =>
+  props.models.map((m) => ({
+    value: m.key,
+    label: m.audio === 'none' ? t('aiVideo.audioNone', { label: m.label }) : m.label,
+  })),
+)
 /** Bundan uzun süre listesi açılır listeyle seçilir (düğmeler satırları şişirir). */
 const DURATION_BUTTONS_MAX = 6
 const durationOptions = computed(() =>
@@ -53,20 +59,12 @@ const segOff = 'bg-[var(--kv-bg-content)] text-[var(--kv-text-secondary)] hover:
     <!-- C42 §2: tek model açıkken model adı ve sesli/sessiz bilgisi gösterilmez; seçici yalnız birden çok modelde -->
     <div v-if="models.length > 1" class="min-w-0 w-full">
       <span class="block text-[13px] font-medium mb-1" style="color: var(--kv-text-secondary);">{{ t('aiVideo.modelLabel') }}</span>
-      <!-- 2026-11-22: açılır liste yerine mobildeki gibi düğmeler (sahip isteği); dar ekranda satır sarar -->
-      <div class="flex flex-wrap gap-1.5" role="radiogroup" :aria-label="t('aiVideo.modelLabel')">
-        <button
-          v-for="m in models"
-          :key="m.key"
-          type="button"
-          role="radio"
-          :aria-checked="m.key === model"
-          :class="[segBase, m.key === model ? segOn : segOff]"
-          @click="emit('update:model', m.key)"
-        >
-          {{ m.audio === 'none' ? t('aiVideo.audioNone', { label: m.label }) : m.label }}
-        </button>
-      </div>
+      <!-- 2026-12-08: model sayısı arttı, düğmeler yerine açılır liste (sahip isteği) -->
+      <KvSelect
+        :model-value="model"
+        :options="modelOptions"
+        @update:model-value="(v) => v && emit('update:model', v)"
+      />
     </div>
 
     <!-- C14f: görsel + istem model bilgisinin altında, seçeneklerin üstünde (sahip sırası) -->

@@ -65,6 +65,49 @@ export interface AiVideoModelSpec {
 const secondsRange = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
+/**
+ * 2026-12-08: Alibaba HappyWan ve Prime sürümü. OpenAPI dosyasında yoklar, katalogda (`/catalog/apis`) varlar;
+ * alanlar teklif ucuyla sınandı: Wan 3.0 alan adları, 2-45 sn, sesli, istem görselden üretimde de zorunlu.
+ * Referans: sağlayıcı 50 görsel, 10 video, 10 ses kabul ediyor; görsel 30'a indi, çünkü istek başına toplam
+ * ek AI_REFERENCES_MAX (50). Video/ses süre sınırı katalogda yok:
+ * 45 sn toplam (çıktı tavanı) varsayım, canlıda sınanacak. Teklif referans videoyu süreden bağımsız
+ * en kötü durumla (45 sn girdi) fiyatlıyor.
+ */
+function happyWanSpec(key: string, label: string, apiBase: string): AiVideoModelSpec {
+  const ratios = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'];
+  return {
+    key,
+    label,
+    apiBase,
+    durations: secondsRange(5, 45),
+    resolutions: ['480p', '720p'],
+    aspectField: 'ratio',
+    aspectRatios: { text: ratios, image: ratios },
+    durationField: 'duration',
+    imageField: 'first_frame_url',
+    supportsImage: true,
+    imagePromptRequired: true,
+    audio: 'default',
+    fixed: { watermark: false },
+    references: {
+      apiFunction: 'reference-to-video',
+      fields: {
+        image: 'reference_image_urls',
+        video: 'reference_video_urls',
+        audio: 'reference_audio_urls',
+      },
+      max: { image: 30, video: 10, audio: 10 },
+      videoTotalMaxS: 45,
+      videoMaxS: 45,
+      audioMaxS: 45,
+      audioTotalMaxS: 45,
+      minS: 0,
+      aspectRatios: ratios,
+      tagFormat: '{Kind} {n}',
+    },
+  };
+}
+
 export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
   {
     key: 'pika-2.5',
@@ -118,6 +161,8 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
       tagFormat: '{Kind} {n}',
     },
   },
+  happyWanSpec('happywan', 'HappyWan', 'alibaba/happywan'),
+  happyWanSpec('happywan-prime', 'HappyWan Prime', 'alibaba/happywan-prime'),
   {
     key: 'kling-3.0-turbo',
     label: 'Kling 3.0 Turbo',

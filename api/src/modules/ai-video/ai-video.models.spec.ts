@@ -1,4 +1,5 @@
 import {
+  apiIdOf,
   buildPikaBody,
   findModelSpec,
   hasRequiredVisual,
@@ -101,5 +102,47 @@ describe('2026-11-22 Pika H3 Flex', () => {
     expect(needsVoiceConsent(h3, ['image', 'audio'])).toBe(true);
     expect(needsVoiceConsent(h3, ['image'])).toBe(false);
     expect(needsVoiceConsent(wan, ['image', 'audio'])).toBe(false);
+  });
+});
+
+describe('2026-12-08 HappyWan ve HappyWan Prime', () => {
+  it('metin, ilk kare ve referans govdesi teklif ucuyla sinanan alan adlarini kullanir', () => {
+    const hw = findModelSpec('happywan')!;
+    expect(
+      buildPikaBody(hw, { prompt: 'x', resolution: '720p', durationS: 45, aspectRatio: '21:9' }),
+    ).toEqual({ prompt: 'x', resolution: '720p', duration: 45, ratio: '21:9', watermark: false });
+    expect(
+      buildPikaBody(hw, { prompt: 'x', resolution: '480p', durationS: 5, image: 'https://i' }),
+    ).toEqual({
+      prompt: 'x',
+      resolution: '480p',
+      duration: 5,
+      first_frame_url: 'https://i',
+      watermark: false,
+    });
+    expect(apiIdOf(hw, 'reference')).toBe('alibaba/happywan/reference-to-video');
+    expect(
+      buildPikaBody(hw, {
+        prompt: 'Image 1 Video 1',
+        resolution: '720p',
+        durationS: 5,
+        referenceUrls: { image: ['https://a'], video: ['https://v'], audio: [] },
+      }),
+    ).toEqual({
+      prompt: 'Image 1 Video 1',
+      resolution: '720p',
+      duration: 5,
+      reference_image_urls: ['https://a'],
+      reference_video_urls: ['https://v'],
+      watermark: false,
+    });
+  });
+
+  it('Prime ayni kurallarla kendi api yoluna gider', () => {
+    const prime = findModelSpec('happywan-prime')!;
+    expect(prime.label).toBe('HappyWan Prime');
+    expect(apiIdOf(prime, 'text')).toBe('alibaba/happywan-prime/text-to-video');
+    expect(prime.references!.max).toEqual({ image: 30, video: 10, audio: 10 });
+    expect(findModelSpec('happyhorse-1.1')).toBeUndefined();
   });
 });
