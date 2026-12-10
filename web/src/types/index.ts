@@ -55,6 +55,7 @@ export interface UserDto {
   animatedAllowed?: boolean // Sprint C22 — hareketli (GIF/video) yükleme kapısı; sunucu yine otorite
   aiVideoPreview?: boolean // Sprint C33 — pasif tanıtım (reşit + bayrak açık): düğme görünür, pencere kilitli, istek atılmaz
   aiVideoWelcomeCredits?: number // Sprint C86 — e-postayı doğrulayınca kazanılacak hediye kredi (doğrulanmamış + uygunsa >0)
+  aiVideoAgeLocked?: boolean // Yaş kilidi: minör + özellik açık → düğme görünür, tıklayınca yalnız açıklama (istek atılmaz)
   aiVideoAllowed?: boolean // Sprint C14 — yapay zeka video üretimi kapısı (yalnız açık liste); sunucu yine otorite
   isModerator?: boolean // Sprint 4B — backend toUserDto'da eklenmesi gerekir
   bio: string | null // Sprint C5 — profil metni

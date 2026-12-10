@@ -10,6 +10,7 @@ import { computed, ref } from 'vue'
 import KvModal from '@/components/ui/KvModal.vue'
 import AiVideoDialog from '@/components/shared/AiVideoDialog.vue'
 import AiVideoActiveDot from '@/components/shared/AiVideoActiveDot.vue'
+import AiVideoAgeNotice from '@/components/shared/AiVideoAgeNotice.vue'
 import { useAuthStore } from '@/stores/auth'
 import { ANIMATED_ACCEPT, STATIC_ACCEPT, showAnimatedNewBadge } from '@/utils/animatedMedia'
 
@@ -22,6 +23,8 @@ const aiVideoAllowed = computed(() => {
   const u = useAuthStore().user
   return u?.aiVideoAllowed === true || u?.aiVideoPreview === true
 })
+// Reşit değilse seçenek görünür, dokununca form yerine yaş açıklaması açılır
+const aiAgeLocked = computed(() => !aiVideoAllowed.value && useAuthStore().user?.aiVideoAgeLocked === true)
 const aiOpen = ref(false)
 const staticInput = ref<HTMLInputElement | null>(null)
 const animatedInput = ref<HTMLInputElement | null>(null)
@@ -87,19 +90,20 @@ const optionClass =
         </span>
       </button>
 
-      <button v-if="aiVideoAllowed" type="button" :class="optionClass" @click="chooseAi">
+      <button v-if="aiVideoAllowed || aiAgeLocked" type="button" :class="optionClass" @click="chooseAi">
         <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color: var(--kv-text-secondary);" aria-hidden="true">
           <path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
           <path d="M19 15v4M17 17h4" />
         </svg>
         <span class="min-w-0">
-          <span class="flex items-center gap-2 text-[15px] font-medium" style="color: var(--kv-text-primary);">{{ t('media.source.aiVideo') }}<AiVideoActiveDot /></span>
-          <span class="block text-[12px]" style="color: var(--kv-text-muted);">{{ t('media.source.aiVideoHint') }}</span>
+          <span class="flex items-center gap-2 text-[15px] font-medium" style="color: var(--kv-text-primary);">{{ t('media.source.aiVideo') }}<AiVideoActiveDot v-if="aiVideoAllowed" /></span>
+          <span class="block text-[12px]" style="color: var(--kv-text-muted);">{{ aiAgeLocked ? t('aiVideo.ageLockedHint') : t('media.source.aiVideoHint') }}</span>
         </span>
       </button>
     </div>
   </KvModal>
-  <AiVideoDialog v-if="aiOpen" mode="media" @close="aiOpen = false" @use="onAiUse" />
+  <AiVideoAgeNotice v-if="aiOpen && aiAgeLocked" @close="aiOpen = false" />
+  <AiVideoDialog v-else-if="aiOpen" mode="media" @close="aiOpen = false" @use="onAiUse" />
 
   <input ref="staticInput" type="file" :accept="STATIC_ACCEPT" class="hidden" @change="onChange" />
   <input ref="animatedInput" type="file" :accept="ANIMATED_ACCEPT" class="hidden" @change="onChange" />

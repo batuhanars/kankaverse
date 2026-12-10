@@ -2026,6 +2026,8 @@
     "button": "Yapay zeka ile üret",
     "credits": "{amount} kredi",
     "lockedNote": "Yapay zeka ile video yakında herkese açılacak.",
+    "ageLockedNote": "Yapay zeka ile video yalnız 18 yaş ve üzeri kullanıcılara açık. Hesabın 18 yaşından küçük olarak kayıtlı olduğu için bu özelliği şimdilik kullanamazsın.",
+    "ageLockedHint": "18 yaş ve üzeri kullanıcılara açık",
     "verifyEmailNote": "Yapay zeka ile video için önce e-postanı doğrulamalısın.",
     "verifyEmailWelcome": "E-postanı doğrula, {credits} kredi hediye kazan ve hemen video oluşturmaya başla.",
     "verifyEmailSend": "Doğrulama e-postasını gönder",

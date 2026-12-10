@@ -31,6 +31,8 @@ export interface UserDto {
   aiVideoAllowed?: boolean;
   /** C33: pasif tanıtım (reşit + bayrak açık); düğme görünür, pencere kilitli, hiç istek atılmaz. */
   aiVideoPreview?: boolean;
+  /** Yaş kilidi: minör + özellik açık. Giriş görünür, dokununca yalnız açıklama çıkar; istek atılmaz. */
+  aiVideoAgeLocked?: boolean;
   /** C86: e-postayı doğrulayınca kazanılacak hediye kredi (doğrulanmamış + uygunsa >0). Arayüz ipucu. */
   aiVideoWelcomeCredits?: number;
   // Sprint M1b — Arkadaş Ekle ekranı "kendi kodum" için (`toUserDto` zaten dönüyor, sıfır backend;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
 import { useAuthStore } from '@/stores/auth';
 import { AiVideoSheet } from '../aiVideo/AiVideoSheet';
+import { showAiVideoAgeNotice } from '../aiVideo/showAiVideoAgeNotice';
 import type { DraftAttachment } from '@/utils/attachmentUpload';
 import { MessageComposer } from './MessageComposer';
 import { AttachmentSheet } from './AttachmentSheet';
@@ -53,6 +54,8 @@ export function ComposerHost({
   const aiVideoAllowed = useAuthStore(
     (s) => s.user?.aiVideoAllowed === true || s.user?.aiVideoPreview === true,
   );
+  // Reşit değilse giriş yine görünür, dokununca form değil yaş açıklaması çıkar.
+  const aiVideoAgeLocked = useAuthStore((s) => s.user?.aiVideoAgeLocked === true);
   // `handleChangeText` fonksiyon bildirimi olduğu için burada kullanılabilir (hoisting); tersi
   // sırada yazılamazdı, çünkü o da `emoji`ye ihtiyaç duyuyor.
   const emoji = useEmojiInsert(composer.input, handleChangeText);
@@ -136,7 +139,9 @@ export function ComposerHost({
         onRemoveAttachment={composer.removeAttachment}
         onOpenAttach={() => setAttachOpen(true)}
         onOpenEmoji={() => emoji.setOpen(true)}
-        onOpenAiVideo={aiVideoAllowed ? () => setAiOpen(true) : undefined}
+        onOpenAiVideo={
+          aiVideoAllowed ? () => setAiOpen(true) : aiVideoAgeLocked ? showAiVideoAgeNotice : undefined
+        }
         voice={{
           phase: recorder.phase,
           elapsedMs: recorder.elapsedMs,

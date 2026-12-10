@@ -8,6 +8,7 @@ export function toUserDto(
   aiVideoAllowed = false,
   aiVideoPreview = false,
   aiVideoWelcomeCredits = 0,
+  aiVideoAgeLocked = false,
 ) {
   return {
     id: user.id,
@@ -48,5 +49,7 @@ export function toUserDto(
     aiVideoPreview,
     // C86: e-postasını doğrulayınca kazanacağı hediye kredi (doğrulanmamış + uygun ise >0, değilse 0). Arayüz ipucu.
     aiVideoWelcomeCredits,
+    // Yaş kilidi (isAiVideoAgeLocked): minör + bayrak açık. Düğme görünür, tıklayınca yalnız açıklama çıkar.
+    aiVideoAgeLocked,
   };
 }

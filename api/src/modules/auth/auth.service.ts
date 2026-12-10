@@ -47,7 +47,7 @@ import {
 } from './utils/auth-token.util';
 import { validateBirthDate, calculateIsMinor } from './utils/birthdate.util';
 import { toUserDto } from './utils/user-dto.util';
-import { canPreviewAiVideo, canUseAiVideo } from '../ai-video/ai-video-access';
+import { canPreviewAiVideo, canUseAiVideo, isAiVideoAgeLocked } from '../ai-video/ai-video-access';
 import { grantWelcomeAiVideoCredits, welcomeCreditsHint } from '../ai-video/ai-video-welcome';
 import { encryptSecret, decryptSecret } from '../../common/utils/crypto.util';
 import { generateFriendCode } from './utils/friend-code.util';
@@ -117,6 +117,7 @@ export class AuthService implements OnModuleInit {
       await canUseAiVideo(this.config, this.prisma, user),
       canPreviewAiVideo(this.config, user),
       await welcomeCreditsHint(this.prisma, this.config, user),
+      isAiVideoAgeLocked(this.config, user),
     );
   }
 

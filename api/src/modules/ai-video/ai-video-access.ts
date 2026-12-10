@@ -28,3 +28,11 @@ export async function canUseAiVideo(
 export function canPreviewAiVideo(config: ConfigService, user: { isMinor: boolean }): boolean {
   return !user.isMinor && config.get<boolean>('aiVideo.enabled') === true;
 }
+
+/**
+ * Yaş kilidi ipucu: özellik açık ama kullanıcı reşit değil. İstemci düğmeyi gösterir, tıklayınca formu değil
+ * "18 yaş ve üzeri" açıklamasını açar; hiçbir yapay zeka ucunu çağırmaz. Erişim VERMEZ, yalnız bilgilendirir.
+ */
+export function isAiVideoAgeLocked(config: ConfigService, user: { isMinor: boolean }): boolean {
+  return user.isMinor && config.get<boolean>('aiVideo.enabled') === true;
+}

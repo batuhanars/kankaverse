@@ -1,6 +1,6 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { canPreviewAiVideo, canUseAiVideo } from './ai-video-access';
+import { canPreviewAiVideo, canUseAiVideo, isAiVideoAgeLocked } from './ai-video-access';
 import {
   AI_VIDEO_OWN_DATA,
   AI_VIDEO_PREVIEW_OK,
@@ -331,5 +331,20 @@ describe('C44 uc -> kapi haritasi (controller metadata)', () => {
   it('liste/oku/ek/sil ucleri hak istemez', () => {
     for (const n of ['list', 'get', 'attachment', 'deleteAll', 'deleteOne'])
       expect(own(n)).toBe(true);
+  });
+});
+
+describe('isAiVideoAgeLocked (minor bilgilendirme ipucu)', () => {
+  it('minor + bayrak acik: true; erisim yine yok', async () => {
+    const minor = { id: 'm1', isMinor: true };
+    expect(isAiVideoAgeLocked(cfg(), minor)).toBe(true);
+    expect(canPreviewAiVideo(cfg(), minor)).toBe(false);
+    expect(await canUseAiVideo(cfg(), GRANTED, minor)).toBe(false);
+  });
+  it('minor + bayrak kapali: false', () => {
+    expect(isAiVideoAgeLocked(cfg({ 'aiVideo.enabled': false }), { isMinor: true })).toBe(false);
+  });
+  it('yetiskin: false', () => {
+    expect(isAiVideoAgeLocked(cfg(), ADULT)).toBe(false);
   });
 });

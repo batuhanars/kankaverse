@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AiVideoSheet } from '../aiVideo/AiVideoSheet';
 import { AiVideoSparkles } from '../aiVideo/AiVideoSparkles';
+import { showAiVideoAgeNotice } from '../aiVideo/showAiVideoAgeNotice';
 import { useAuthStore } from '@/stores/auth';
 import { sheetBottomPadding, useSheetInsets } from '../home/sheetInsets';
 import { showAnimatedNewBadge, type PickedProfileMedia, type ProfileMediaMode } from '@/utils/animatedMedia';
@@ -32,6 +33,8 @@ export function MediaSourceSheet({ visible, title, animatedAllowed, canRemove, o
   // C14d/C33: kapı yalnız arayüz; sunucu otorite. İzinli ya da pasif tanıtım (aiVideoPreview); ikisi de yoksa seçenek hiç görünmez.
   const aiAllowed =
     useAuthStore((s) => s.user?.aiVideoAllowed === true || s.user?.aiVideoPreview === true) && !!onAiVideo;
+  // Reşit değilse seçenek görünür, dokununca yaş açıklaması çıkar.
+  const aiAgeLocked = useAuthStore((s) => s.user?.aiVideoAgeLocked === true) && !aiAllowed && !!onAiVideo;
   return (
     <>
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -68,19 +71,22 @@ export function MediaSourceSheet({ visible, title, animatedAllowed, canRemove, o
             </View>
           </Pressable>
 
-          {aiAllowed ? (
+          {aiAllowed || aiAgeLocked ? (
             <Pressable
               style={styles.option}
               onPress={() => {
                 // İki Modal üst üste açılmasın: seçim sayfası kapanır, sonra yapay zeka sayfası açılır.
                 onClose();
-                setAiOpen(true);
+                if (aiAgeLocked) showAiVideoAgeNotice();
+                else setAiOpen(true);
               }}
             >
               <AiVideoSparkles size={22} color={theme.colors.textSecondary} />
               <View style={styles.optionBody}>
                 <Text style={styles.optionTitle}>{t('media.source.aiVideo')}</Text>
-                <Text style={styles.optionDesc}>{t('media.source.aiVideoHint')}</Text>
+                <Text style={styles.optionDesc}>
+                  {aiAgeLocked ? t('aiVideo.ageLockedHint') : t('media.source.aiVideoHint')}
+                </Text>
               </View>
             </Pressable>
           ) : null}
