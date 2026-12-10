@@ -150,6 +150,7 @@
       "title": "Moderasyon"
     },
     "aiAccess": {
+      "minorBadge": "18 altı istisna",
       "title": "Yapay zeka erişimi",
       "empty": "Henüz erişim hakkı verilmemiş.",
       "loadError": "Erişim hakları yüklenemedi.",
@@ -173,11 +174,14 @@
         "titleRenew": "Erişimi yenile",
         "user": "KULLANICI",
         "userPlaceholder": "Kullanıcı adıyla ara",
-        "noMatch": "Eşleşen yetişkin kullanıcı yok.",
+        "noMatch": "Eşleşen uygun kullanıcı yok.",
         "credits": "KREDİ",
         "note": "NOT (yalnız admin görür)",
         "notePlaceholder": "Kullanıcıya hiç gösterilmez",
         "renewHint": "Yenileme yeni dönem başlatır; kalan kredi yeni limite eklenir.",
+        "minorTitle": "Reşit olmayan istisnası",
+        "minorHint": "Bu kullanıcı 18 yaşından küçük. İstisna yalnız 18 yaşına en fazla 6 ay kalmış kullanıcıya tanınır. Görsel ve video ekleyemez, yalnız metin ve ses kullanır. 18 yaşına girdiğinde normal kullanıcı olur.",
+        "minorRequired": "Reşit olmayan kullanıcıya erişim vermek için istisnayı onaylaman gerekiyor.",
         "carryOver": "Kalan {n} kredi devredilecek. Yeni limit: {total}.",
         "revokedNoCarry": "İptal edilmiş hak devretmez.",
         "save": "Kaydet",

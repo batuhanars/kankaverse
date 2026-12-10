@@ -45,7 +45,13 @@ describe('AiVideoGrantsService (C40 admin)', () => {
         actorId: 'admin1',
         action: 'ai_video.grant',
         entityId: 'u2',
-        metadata: { budgetCredits: 50, carriedCredits: 0, expiresAt: null, note: 'IBAN' },
+        metadata: {
+          budgetCredits: 50,
+          carriedCredits: 0,
+          expiresAt: null,
+          note: 'IBAN',
+          minorException: false,
+        },
       }),
     });
   });
@@ -366,5 +372,47 @@ describe('AdjustAiVideoGrantDto (C47)', () => {
     expect(await check({ deltaCredits: -100_000 })).toBe(0);
     expect(await check({ deltaCredits: 100_000 })).toBe(0);
     expect(await check({ deltaCredits: 7, note: ' x ' })).toBe(0);
+  });
+});
+
+describe('AiVideoGrantsService minor istisnasi (2026-12-10)', () => {
+  const monthsFromNowTo18 = (months: number) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + months);
+    d.setFullYear(d.getFullYear() - 18);
+    return d;
+  };
+
+  it('istisna isaretli + 18e 4 ay: hak verilir, minorException true yazilir ve audit edilir', async () => {
+    const minor = { id: 'u2', isMinor: true, birthDate: monthsFromNowTo18(4), deletedAt: null };
+    const { prisma, service } = setup(minor);
+    const row = await service.upsert('admin1', 'u2', { budgetCredits: 10, minorException: true });
+    expect(prisma.aiVideoGrant.upsert.mock.calls[0][0].create.minorException).toBe(true);
+    expect(row.minorException).toBe(true);
+    expect(prisma.auditLog.create.mock.calls[0][0].data.metadata.minorException).toBe(true);
+  });
+
+  it('istisna isaretsiz minor: MINOR_NOT_ALLOWED, kayit yazilmaz', async () => {
+    const minor = { id: 'u2', isMinor: true, birthDate: monthsFromNowTo18(4), deletedAt: null };
+    const { prisma, service } = setup(minor);
+    await expect(service.upsert('admin1', 'u2', { budgetCredits: 10 })).rejects.toMatchObject({
+      response: { error: 'MINOR_NOT_ALLOWED' },
+    });
+    expect(prisma.aiVideoGrant.upsert).not.toHaveBeenCalled();
+  });
+
+  it('18e 7 ay: istisna isaretli olsa da MINOR_EXCEPTION_WINDOW', async () => {
+    const minor = { id: 'u2', isMinor: true, birthDate: monthsFromNowTo18(7), deletedAt: null };
+    const { prisma, service } = setup(minor);
+    await expect(
+      service.upsert('admin1', 'u2', { budgetCredits: 10, minorException: true }),
+    ).rejects.toMatchObject({ response: { error: 'MINOR_EXCEPTION_WINDOW' } });
+    expect(prisma.aiVideoGrant.upsert).not.toHaveBeenCalled();
+  });
+
+  it('yetiskinde bayrak gonderilse de false yazilir', async () => {
+    const { prisma, service } = setup({ id: 'u2', isMinor: false, deletedAt: null });
+    await service.upsert('admin1', 'u2', { budgetCredits: 10, minorException: true });
+    expect(prisma.aiVideoGrant.upsert.mock.calls[0][0].create.minorException).toBe(false);
   });
 });

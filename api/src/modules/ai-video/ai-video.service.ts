@@ -18,6 +18,8 @@ import {
   ACTIVE_STATUSES,
   AiVideoError,
   inputTypeOfKey,
+  MINOR_ALLOWED_INPUT_KINDS,
+  MINOR_INPUT_FORBIDDEN,
 } from './ai-video.constants';
 import {
   AI_VIDEO_MESSAGES,
@@ -25,6 +27,7 @@ import {
   fromCredits,
   aiVideoDownloadName,
   toAiVideoDto,
+  minorReferencesOption,
   toReferencesOption,
   toCredits,
   floorCredits,
@@ -82,7 +85,7 @@ export class AiVideoService {
    * Açık modeller + seçenekleri + hak özeti (diyalog açılışında).
    * `allowed=false` (kilitli tanıtım): hak/tutar alanları 0/null, DB'ye gidilmez; Pika çağrılmaz.
    */
-  async options(userId: string, allowed = true) {
+  async options(userId: string, allowed = true, minor = false) {
     const credit = this.creditMicro();
     const active = allowed ? await findActiveAiVideoGrant(this.prisma, userId) : null;
     const grant = this.grantView(active, credit);
@@ -97,8 +100,8 @@ export class AiVideoService {
         durations: m.durations,
         resolutions: m.resolutions,
         aspectRatios: m.aspectRatios,
-        supportsImage: m.supportsImage,
-        references: toReferencesOption(m.references),
+        supportsImage: m.supportsImage && !minor,
+        references: minor ? minorReferencesOption(m.references) : toReferencesOption(m.references),
         audio: m.audio,
       })),
       dailyCapUsd: usd(fromCredits(legacyCap, credit)),
@@ -169,7 +172,7 @@ export class AiVideoService {
   }
 
   /** Teklif (yeniden alınır, önbellekten değil) + bütçe kapısı + gönderim tek çağrıda. */
-  async create(userId: string, dto: CreateAiVideoDto) {
+  async create(userId: string, dto: CreateAiVideoDto, minor = false) {
     const refs = dto.references;
     if (refs !== undefined && dto.inputKey !== undefined) throw this.invalidOption();
     const mode: AiVideoMode = refs ? 'reference' : dto.inputKey !== undefined ? 'image' : 'text';
@@ -182,6 +185,10 @@ export class AiVideoService {
     }
     // C42 §1.4: var olmayan referansa etiket, dosya indirmeden (ffprobe) önce reddedilir.
     const kinds: AiInputKind[] = refs?.map((r) => r.kind) ?? (dto.inputKey ? ['image'] : []);
+    // Minör istisnası: yalnız metin + ses (görselden video da görsel girdi sayılır).
+    if (minor && kinds.some((k) => !MINOR_ALLOWED_INPUT_KINDS.includes(k))) {
+      throw new BadRequestException(MINOR_INPUT_FORBIDDEN);
+    }
     const prompt = translatePromptTags(
       dto.prompt,
       mode,

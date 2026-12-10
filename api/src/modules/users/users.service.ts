@@ -4,7 +4,7 @@ import { DmPolicy, User } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { toUserDto } from '../auth/utils/user-dto.util';
-import { canPreviewAiVideo, canUseAiVideo, isAiVideoAgeLocked } from '../ai-video/ai-video-access';
+import { aiVideoUserHints } from '../ai-video/ai-video-access';
 import { welcomeCreditsHint } from '../ai-video/ai-video-welcome';
 import { ImageUploadService, PresignResult } from '../../shared/media/image-upload.service';
 import { AnimatedMediaService } from '../../shared/media/animated-media.service';
@@ -98,13 +98,14 @@ export class UsersService {
 
   /** C22/C14: UserDto + hareketli yükleme ve yapay zeka video kapıları. */
   private async userDto(user: User) {
+    const ai = await aiVideoUserHints(this.config, this.prisma, user);
     return toUserDto(
       user,
       this.animatedMedia.canCreateAnimated(user),
-      await canUseAiVideo(this.config, this.prisma, user),
-      canPreviewAiVideo(this.config, user),
+      ai.allowed,
+      ai.preview,
       await welcomeCreditsHint(this.prisma, this.config, user),
-      isAiVideoAgeLocked(this.config, user),
+      ai.ageLocked,
     );
   }
 

@@ -7,6 +7,8 @@ import {
   AiInputKind,
   inputTypeOfKey,
   MB,
+  MINOR_ALLOWED_INPUT_KINDS,
+  MINOR_INPUT_FORBIDDEN,
 } from './ai-video.constants';
 import { PikaClient } from './pika.client';
 
@@ -23,7 +25,7 @@ export class AiVideoInputService {
     private pika: PikaClient,
   ) {}
 
-  async presignInput(userId: string, contentType: string, size: number) {
+  async presignInput(userId: string, contentType: string, size: number, minor = false) {
     const type = AI_INPUT_TYPES[contentType];
     if (!type) {
       throw new BadRequestException({
@@ -31,6 +33,9 @@ export class AiVideoInputService {
           'Yalnızca PNG, JPEG, WebP görsel, MP4, MOV, WebM video veya MP3, M4A, AAC, WAV, OGG, WebM ses kullanılabilir.',
         error: 'UNSUPPORTED_TYPE',
       });
+    }
+    if (minor && !MINOR_ALLOWED_INPUT_KINDS.includes(type.kind)) {
+      throw new BadRequestException(MINOR_INPUT_FORBIDDEN);
     }
     if (size > type.maxBytes) throw this.tooLarge(type);
     const inputKey = `${AI_INPUT_PREFIX}/${userId}/${randomUUID()}.${type.ext}`;

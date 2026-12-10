@@ -1004,6 +1004,8 @@ model AiVideoGrant {
   grantedById    String
   grantedBy      User      @relation("AiVideoGrantBy", fields: [grantedById], references: [id])
   note           String? // yalniz admin icin; kullaniciya ASLA donmez
+  // 2026-12-10 sahip karari: 18'e en fazla 6 ay kalmis minore bilerek tanınan istisna (yalniz metin + ses)
+  minorException Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 }

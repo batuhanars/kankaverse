@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { DEFAULT_CREDIT_MICRO_USD, floorCredits, fromCredits, toCredits } from './ai-video.mapper';
 import { grantStatus, lockAiVideoUser, spentSinceMicro } from './ai-video-grant';
 import { ACTIVE_STATUSES } from './ai-video.constants';
+import { isWithinMinorExceptionWindow, MINOR_EXCEPTION_MAX_MONTHS } from './ai-video-access';
 import {
   AdjustAiVideoGrantDto,
   AiVideoGrantRowDto,
@@ -18,6 +19,26 @@ import {
 } from './dto/ai-video-grant.dto';
 
 const INT4_MAX = 2_147_483_647;
+
+/**
+ * Minöre hak (2026-12-10 sahip kararı): yalnız admin istisnayı açıkça işaretlediyse VE 18'e en fazla
+ * MINOR_EXCEPTION_MAX_MONTHS ay kaldıysa. Aksi halde eskisi gibi MINOR_NOT_ALLOWED.
+ */
+function assertMinorExceptionAllowed(birthDate: Date, exceptionRequested: boolean): void {
+  if (!exceptionRequested) {
+    throw new ForbiddenException({
+      message:
+        'Reşit olmayan kullanıcıya yapay zeka erişimi yalnız istisna işaretlenerek verilebilir.',
+      error: 'MINOR_NOT_ALLOWED',
+    });
+  }
+  if (!isWithinMinorExceptionWindow(birthDate)) {
+    throw new ForbiddenException({
+      message: `İstisna yalnız 18 yaşına en fazla ${MINOR_EXCEPTION_MAX_MONTHS} ay kalmış kullanıcıya tanınabilir.`,
+      error: 'MINOR_EXCEPTION_WINDOW',
+    });
+  }
+}
 
 const USERS_INCLUDE = {
   user: { select: { id: true, username: true } },
@@ -77,15 +98,12 @@ export class AiVideoGrantsService {
   async upsert(actorId: string, userId: string, dto: UpsertAiVideoGrantDto) {
     const target = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, isMinor: true, deletedAt: true },
+      select: { id: true, isMinor: true, birthDate: true, deletedAt: true },
     });
     if (!target || target.deletedAt !== null) throw new NotFoundException('Kullanıcı bulunamadı.');
-    if (target.isMinor) {
-      throw new ForbiddenException({
-        message: 'Reşit olmayan kullanıcıya yapay zeka erişimi verilemez.',
-        error: 'MINOR_NOT_ALLOWED',
-      });
-    }
+    // Reşit kullanıcıda bayrak anlamsız, hep false yazılır (yanlışlıkla taşınmasın).
+    const minorException = target.isMinor;
+    if (target.isMinor) assertMinorExceptionAllowed(target.birthDate, dto.minorException === true);
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
     if (expiresAt && expiresAt.getTime() <= Date.now()) {
       throw new BadRequestException({
@@ -137,6 +155,7 @@ export class AiVideoGrantsService {
         revokedAt: null,
         grantedById: actorId,
         note,
+        minorException,
       };
       const row = await tx.aiVideoGrant.upsert({
         where: { userId },
@@ -151,6 +170,7 @@ export class AiVideoGrantsService {
       carriedCredits: toCredits(carriedMicro, this.creditMicro()),
       expiresAt: expiresAt?.toISOString() ?? null,
       note,
+      minorException,
     });
     return this.toRow(saved);
   }
@@ -211,19 +231,19 @@ export class AiVideoGrantsService {
     return this.toRow(saved);
   }
 
-  /** Artırmada hedef silinmiş ya da reşit değilse reddeder (düşürmede çağrılmaz). */
+  /** Artırmada hedef silinmiş ya da istisnasız minörse reddeder (düşürmede çağrılmaz). */
   private async assertCanGrow(tx: Prisma.TransactionClient, userId: string): Promise<void> {
     const target = await tx.user.findUnique({
       where: { id: userId },
-      select: { isMinor: true, deletedAt: true },
+      select: { isMinor: true, birthDate: true, deletedAt: true },
     });
     if (!target || target.deletedAt !== null) throw new NotFoundException('Kullanıcı bulunamadı.');
-    if (target.isMinor) {
-      throw new ForbiddenException({
-        message: 'Reşit olmayan kullanıcıya yapay zeka erişimi verilemez.',
-        error: 'MINOR_NOT_ALLOWED',
-      });
-    }
+    if (!target.isMinor) return;
+    const grant = await tx.aiVideoGrant.findUnique({
+      where: { userId },
+      select: { minorException: true },
+    });
+    assertMinorExceptionAllowed(target.birthDate, grant?.minorException === true);
   }
 
   async revoke(actorId: string, userId: string): Promise<void> {
@@ -257,6 +277,7 @@ export class AiVideoGrantsService {
       revokedAt: r.revokedAt?.toISOString() ?? null,
       status: grantStatus(r, spentMicro, new Date()),
       note: r.note,
+      minorException: r.minorException,
       grantedBy: r.grantedBy,
     };
   }

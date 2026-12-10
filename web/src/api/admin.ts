@@ -38,6 +38,7 @@ export interface AdminUserDto {
   email: string
   emailVerified: boolean
   isMinor: boolean
+  aiMinorExceptionEligible: boolean // minör + 18'e en fazla 6 ay: YZ video istisnası tanınabilir
   isModerator: boolean
   verificationStatus: string
   invitedViaCode: string | null
@@ -82,6 +83,7 @@ export interface AiVideoGrantRowDto {
   revokedAt: string | null
   status: AiGrantStatus
   note: string | null
+  minorException: boolean // reşit olmayan istisnası tanındı (yalnız metin + ses)
   grantedBy: { id: string; username: string }
 }
 
@@ -97,6 +99,7 @@ export interface UpsertAiVideoGrantPayload {
   budgetCredits: number // 1-100000
   expiresAt?: string | null // ISO; yok/null = süresiz
   note?: string // ≤200
+  minorException?: boolean // reşit olmayan istisnası (yalnız 18'e en fazla 6 ay kalmış minör; sunucu denetler)
 }
 
 // C47: etkin hakta bütçeyi göreli değiştirir (dönem açmaz). Artı = ekle, eksi = düş.

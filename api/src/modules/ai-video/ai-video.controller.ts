@@ -45,8 +45,12 @@ export class AiVideoController {
   @Post('input/presign')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Görselden üretim için girdi görselinin presigned PUT adresi' })
-  presign(@CurrentUser() user: AuthUser, @Body() dto: PresignAiInputDto) {
-    return this.input.presignInput(user.id, dto.contentType, dto.size);
+  presign(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: PresignAiInputDto,
+    @Req() req: AiVideoRequest,
+  ) {
+    return this.input.presignInput(user.id, dto.contentType, dto.size, req.aiVideoMinor === true);
   }
 
   @Get('options')
@@ -55,7 +59,7 @@ export class AiVideoController {
     summary: 'Açık modeller, süre/çözünürlük seçenekleri, günlük tavan ve bugünkü harcama',
   })
   options(@CurrentUser() user: AuthUser, @Req() req: AiVideoRequest) {
-    return this.service.options(user.id, req.aiVideoAllowed !== false);
+    return this.service.options(user.id, req.aiVideoAllowed !== false, req.aiVideoMinor === true);
   }
 
   @Post('estimate')
@@ -69,8 +73,8 @@ export class AiVideoController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Teklif + günlük tavan + gönderim tek çağrıda (para harcar)' })
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateAiVideoDto) {
-    return this.service.create(user.id, dto);
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateAiVideoDto, @Req() req: AiVideoRequest) {
+    return this.service.create(user.id, dto, req.aiVideoMinor === true);
   }
 
   @Post(':id/attachment')

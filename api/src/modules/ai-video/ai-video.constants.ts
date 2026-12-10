@@ -98,3 +98,14 @@ export const MICRO = 1_000_000;
 
 /** pika.submit için yeniden deneme aralıkları (ms); aynı Idempotency-Key ile en çok 2 ek deneme. */
 export const AI_SUBMIT_RETRY_DELAYS_MS = [1000, 3000];
+
+/**
+ * Minör istisnası (2026-12-10): yalnız metin + ses. Görsel/video girdisi gerçek kişiden video (deepfake) yolu
+ * olduğu için kapalı; sunucu presign ve üretimde reddeder, seçenekler istemciye sınırı 0 olarak verir.
+ */
+export const MINOR_ALLOWED_INPUT_KINDS: readonly AiInputKind[] = ['audio'];
+export const MINOR_INPUT_FORBIDDEN = {
+  message:
+    '18 yaşından küçük kullanıcılar görsel ve video ekleyemez. Metin ve ses kullanabilirsin.',
+  error: 'AI_VIDEO_MINOR_INPUT',
+} as const;

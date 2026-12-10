@@ -1,6 +1,11 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { canPreviewAiVideo, canUseAiVideo, isAiVideoAgeLocked } from './ai-video-access';
+import {
+  aiVideoUserHints,
+  canPreviewAiVideo,
+  canUseAiVideo,
+  isWithinMinorExceptionWindow,
+} from './ai-video-access';
 import {
   AI_VIDEO_OWN_DATA,
   AI_VIDEO_PREVIEW_OK,
@@ -334,17 +339,92 @@ describe('C44 uc -> kapi haritasi (controller metadata)', () => {
   });
 });
 
-describe('isAiVideoAgeLocked (minor bilgilendirme ipucu)', () => {
-  it('minor + bayrak acik: true; erisim yine yok', async () => {
-    const minor = { id: 'm1', isMinor: true };
-    expect(isAiVideoAgeLocked(cfg(), minor)).toBe(true);
-    expect(canPreviewAiVideo(cfg(), minor)).toBe(false);
-    expect(await canUseAiVideo(cfg(), GRANTED, minor)).toBe(false);
+const to18In = (months: number) => {
+  const d = new Date();
+  d.setMonth(d.getMonth() + months);
+  d.setFullYear(d.getFullYear() - 18);
+  return d;
+};
+const grantPrisma = (grant: Record<string, unknown> | null) =>
+  ({
+    aiVideoGrant: {
+      findUnique: jest.fn().mockImplementation(({ select }) =>
+        // istisna sorgusu select ile gelir; etkin hak sorgusu tum kaydi ister
+        select
+          ? grant && { minorException: grant.minorException, revokedAt: grant.revokedAt }
+          : grant,
+      ),
+    },
+    aiVideoGeneration: { findMany: jest.fn().mockResolvedValue([]) },
+  }) as any;
+const MINOR_GRANT = {
+  userId: 'm1',
+  budgetMicroUsd: 500_000,
+  startsAt: new Date('2026-10-01T00:00:00Z'),
+  expiresAt: null,
+  revokedAt: null,
+  minorException: true,
+};
+
+describe('minor istisnasi penceresi (6 ay)', () => {
+  it('18e 4 ay: icinde; 7 ay: disinda; dogum tarihi yok: disinda', () => {
+    expect(isWithinMinorExceptionWindow(to18In(4))).toBe(true);
+    expect(isWithinMinorExceptionWindow(to18In(7))).toBe(false);
+    expect(isWithinMinorExceptionWindow(null)).toBe(false);
   });
-  it('minor + bayrak kapali: false', () => {
-    expect(isAiVideoAgeLocked(cfg({ 'aiVideo.enabled': false }), { isMinor: true })).toBe(false);
+});
+
+describe('canUseAiVideo minor istisnasi', () => {
+  const minor = (months: number) => ({ id: 'm1', isMinor: true, birthDate: to18In(months) });
+  it('istisnali hak + pencere icinde: true', async () => {
+    expect(await canUseAiVideo(cfg(), grantPrisma(MINOR_GRANT), minor(4))).toBe(true);
   });
-  it('yetiskin: false', () => {
-    expect(isAiVideoAgeLocked(cfg(), ADULT)).toBe(false);
+  it('istisnasiz hak: false', async () => {
+    const p = grantPrisma({ ...MINOR_GRANT, minorException: false });
+    expect(await canUseAiVideo(cfg(), p, minor(4))).toBe(false);
+  });
+  it('pencere disi (kayit elle degistirilse bile): false', async () => {
+    expect(await canUseAiVideo(cfg(), grantPrisma(MINOR_GRANT), minor(7))).toBe(false);
+  });
+  it('iptal edilmis istisna: false', async () => {
+    const p = grantPrisma({ ...MINOR_GRANT, revokedAt: new Date() });
+    expect(await canUseAiVideo(cfg(), p, minor(4))).toBe(false);
+  });
+  it('bayrak kapali: false', async () => {
+    const off = cfg({ 'aiVideo.enabled': false });
+    expect(await canUseAiVideo(off, grantPrisma(MINOR_GRANT), minor(4))).toBe(false);
+  });
+});
+
+describe('aiVideoUserHints (oturum ipuclari)', () => {
+  it('istisnasiz minor: yas kilidi, gorunmez, izinsiz', async () => {
+    const h = await aiVideoUserHints(cfg(), grantPrisma(null), {
+      id: 'm1',
+      isMinor: true,
+      birthDate: to18In(4),
+    });
+    expect(h).toEqual({ allowed: false, preview: false, ageLocked: true });
+  });
+  it('istisnali minor: izinli, yas kilidi yok', async () => {
+    const h = await aiVideoUserHints(cfg(), grantPrisma(MINOR_GRANT), {
+      id: 'm1',
+      isMinor: true,
+      birthDate: to18In(4),
+    });
+    expect(h).toEqual({ allowed: true, preview: true, ageLocked: false });
+  });
+  it('bayrak kapali minor: yas kilidi de yok', async () => {
+    const h = await aiVideoUserHints(cfg({ 'aiVideo.enabled': false }), grantPrisma(null), {
+      id: 'm1',
+      isMinor: true,
+    });
+    expect(h.ageLocked).toBe(false);
+  });
+  it('yetiskin hakli: izinli', async () => {
+    expect(await aiVideoUserHints(cfg(), GRANTED, ADULT)).toEqual({
+      allowed: true,
+      preview: true,
+      ageLocked: false,
+    });
   });
 });

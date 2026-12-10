@@ -759,3 +759,43 @@ describe('C43 kisi basi tek eszamanli uretim', () => {
     expect(prisma.aiVideoGeneration.create).not.toHaveBeenCalled();
   });
 });
+
+describe('minor istisnasi: yalniz metin + ses (2026-12-10)', () => {
+  it('gorselden uretim reddedilir, Pika cagrilmaz', async () => {
+    const inputKey = `ai-input/u1/${UUID}.png`;
+    const { service, pika, prisma } = setup({ inputKey });
+    await expect(
+      service.create('u1', dto({ model: 'wan-3.0', prompt: 'kedi', inputKey }), true),
+    ).rejects.toMatchObject({ response: { error: 'AI_VIDEO_MINOR_INPUT' } });
+    expect(pika.quote).not.toHaveBeenCalled();
+    expect(prisma.aiVideoGeneration.create).not.toHaveBeenCalled();
+  });
+
+  it('gorsel referans reddedilir', async () => {
+    const { service, pika } = setup();
+    const references = [{ kind: 'image', key: `ai-input/u1/${UUID}.png` }];
+    await expect(
+      service.create('u1', dto({ model: 'wan-3.0', references } as any), true),
+    ).rejects.toMatchObject({ response: { error: 'AI_VIDEO_MINOR_INPUT' } });
+    expect(pika.quote).not.toHaveBeenCalled();
+  });
+
+  it('metinden uretim minorde de calisir', async () => {
+    const { service, pika } = setup();
+    await service.create('u1', dto(), true);
+    expect(pika.submit).toHaveBeenCalled();
+  });
+
+  it('secenekler: gorsel/video siniri 0, gorsel sart koşan modelde referans yok', async () => {
+    const { service, values } = setup();
+    values['aiVideo.models'] = ['wan-3.0', 'pika-h3-flex'];
+    const opts = await service.options('u1', true, true);
+    const wan = opts.models.find((m) => m.key === 'wan-3.0')!;
+    expect(wan.supportsImage).toBe(false);
+    expect(wan.references!.max.image).toBe(0);
+    expect(wan.references!.max.video).toBe(0);
+    expect(wan.references!.max.audio).toBeGreaterThan(0);
+    expect(wan.references!.inputTypes.image).toEqual([]);
+    expect(opts.models.find((m) => m.key === 'pika-h3-flex')!.references).toBeNull();
+  });
+});

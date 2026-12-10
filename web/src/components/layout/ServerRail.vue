@@ -20,6 +20,8 @@ import MuteDurationFlyout from '@/components/shared/MuteDurationFlyout.vue'
 import { NotificationLevel, NotifTargetType, type GuildDto } from '@/types'
 import { guildIconSrc } from '@/utils/animatedMedia'
 import DownloadAppModal from '@/components/shared/DownloadAppModal.vue'
+import AiVideoDialog from '@/components/shared/AiVideoDialog.vue'
+import AiVideoAgeNotice from '@/components/shared/AiVideoAgeNotice.vue'
 import hexagonLogo from '@/assets/brand/kankaverse-hexagon.png'
 
 defineProps<{
@@ -270,6 +272,14 @@ async function selectGuild(guild: GuildDto) {
 const isElectron = window.kankaverse?.isElectron === true
 const showDownloadModal = ref(false)
 
+// Yapay zeka girişi rail'de (sohbet açmadan): izinli/tanıtım → pencere (view kipi, gönderirken hedef seçilir),
+// yaş kilidi → 18+ açıklaması. Görünürlük AiVideoButton ile aynı oturum ipuçlarından.
+const aiVideoUsable = computed(
+  () => authStore.user?.aiVideoAllowed === true || authStore.user?.aiVideoPreview === true,
+)
+const aiVideoVisible = computed(() => aiVideoUsable.value || authStore.user?.aiVideoAgeLocked === true)
+const aiVideoOpen = ref(false)
+
 function guildInitial(name: string) {
   return name
     .split(' ')
@@ -409,6 +419,24 @@ function badgeLabel(count: number): string {
           >
             <circle cx="12" cy="12" r="10" />
             <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+          </svg>
+        </span>
+      </button>
+    </div>
+
+    <!-- Yapay zeka ile video — sohbet açmadan erişim -->
+    <div v-if="aiVideoVisible" class="rail-item">
+      <button
+        class="guild-btn"
+        :aria-label="t('aiVideo.button')"
+        @click="aiVideoOpen = true"
+        @mouseenter="showTooltip($event, t('aiVideo.button'))"
+        @mouseleave="hideTooltip"
+      >
+        <span class="hex hex--discover">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
+            <path d="M19 15v4M17 17h4" />
           </svg>
         </span>
       </button>
@@ -617,6 +645,8 @@ function badgeLabel(count: number): string {
   />
 
   <!-- Uygulamayı İndir modalı -->
+  <AiVideoAgeNotice v-if="aiVideoOpen && !aiVideoUsable" @close="aiVideoOpen = false" />
+  <AiVideoDialog v-else-if="aiVideoOpen" mode="view" @close="aiVideoOpen = false" />
   <DownloadAppModal
     v-if="showDownloadModal"
     @close="showDownloadModal = false"

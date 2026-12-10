@@ -11,6 +11,8 @@ export class AdminUserDto {
   @ApiProperty() email: string;
   @ApiProperty({ description: 'E-posta doğrulandı mı' }) emailVerified: boolean;
   @ApiProperty({ description: 'Hesap reşit-olmayan mı (T&S)' }) isMinor: boolean;
+  @ApiProperty({ description: "Minör + 18'e en fazla 6 ay: YZ video istisnası tanınabilir" })
+  aiMinorExceptionEligible: boolean;
   @ApiProperty({ description: 'Platform admin mi' }) isModerator: boolean;
   @ApiProperty({ description: 'e-Devlet doğrulama durumu' }) verificationStatus: string;
   @ApiPropertyOptional({ nullable: true, description: 'Kaydolurken kullanılan davet kodu' })

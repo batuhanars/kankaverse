@@ -175,6 +175,13 @@ async function confirmRevoke() {
             >
               {{ t(`admin.aiAccess.status.${r.status}`) }}
             </span>
+            <span
+              v-if="r.minorException"
+              class="text-[11px] font-semibold px-1.5 py-0.5 rounded"
+              style="color: var(--kv-warning); background-color: var(--kv-bg-elevated);"
+            >
+              {{ t('admin.aiAccess.minorBadge') }}
+            </span>
           </div>
           <div class="flex items-center gap-3 mt-0.5 flex-wrap">
             <span class="text-[12px] tabular-nums" style="color: var(--kv-text-muted);">

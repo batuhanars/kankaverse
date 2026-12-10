@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PresenceService } from '../../shared/presence/presence.service';
+import { isWithinMinorExceptionWindow } from '../ai-video/ai-video-access';
 import { AdminUserDto } from './dto/admin-user.dto';
 
 /** Genel-bakış sorgusu büyümeyi sınırla — kapalı-test fazında fazlasıyla yeter. */
@@ -29,6 +30,7 @@ export class PlatformUsersService {
         email: true,
         emailVerifiedAt: true,
         isMinor: true,
+        birthDate: true,
         isModerator: true,
         verificationStatus: true,
         deletionRequestedAt: true,
@@ -45,6 +47,8 @@ export class PlatformUsersService {
       email: u.email,
       emailVerified: u.emailVerifiedAt !== null,
       isMinor: u.isMinor,
+      // YZ video minör istisnası tanınabilir mi (18'e en fazla 6 ay). Doğum tarihi yanıtta dönmez.
+      aiMinorExceptionEligible: u.isMinor && isWithinMinorExceptionWindow(u.birthDate),
       isModerator: u.isModerator,
       verificationStatus: u.verificationStatus,
       invitedViaCode: u.platformInvite?.code ?? null,

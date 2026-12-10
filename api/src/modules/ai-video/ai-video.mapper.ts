@@ -137,3 +137,17 @@ export function toAiVideoDto(
     ...(urls !== undefined && urls),
   };
 }
+
+/**
+ * Minör istisnası için referans seçeneği: görsel/video sınırı 0, yalnız ses. Görsel şart koşan model
+ * (requiresVisual) yalnız sesle çalışmaz → referans kipi hiç sunulmaz (metinden üretim kalır).
+ */
+export const minorReferencesOption = (r: AiVideoReferenceSpec | null) => {
+  const full = toReferencesOption(r);
+  if (!full || full.requiresVisual) return null;
+  return {
+    ...full,
+    max: { ...full.max, image: 0, video: 0 },
+    inputTypes: { image: [], video: [], audio: full.inputTypes.audio },
+  };
+};

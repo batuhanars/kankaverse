@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsISO8601,
   IsOptional,
@@ -34,6 +35,14 @@ export class UpsertAiVideoGrantDto {
   @IsString()
   @MaxLength(AI_GRANT_NOTE_MAX)
   note?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Reşit olmayan istisnası: yalnız 18'e en fazla 6 ay kalmış minöre; yalnız metin + ses",
+  })
+  @IsOptional()
+  @IsBoolean()
+  minorException?: boolean;
 }
 
 /** `POST /admin/ai-video/grants/:userId/adjust`: etkin hakta bütçeyi göreli değiştirir (dönem açmaz). */
@@ -69,5 +78,6 @@ export class AiVideoGrantRowDto {
   @ApiProperty({ enum: ['ACTIVE', 'EXPIRED', 'EXHAUSTED', 'REVOKED'] })
   status!: 'ACTIVE' | 'EXPIRED' | 'EXHAUSTED' | 'REVOKED';
   @ApiProperty({ nullable: true }) note!: string | null;
+  @ApiProperty({ description: 'Reşit olmayan istisnası tanındı mı' }) minorException!: boolean;
   @ApiProperty() grantedBy!: { id: string; username: string };
 }

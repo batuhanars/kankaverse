@@ -47,7 +47,7 @@ import {
 } from './utils/auth-token.util';
 import { validateBirthDate, calculateIsMinor } from './utils/birthdate.util';
 import { toUserDto } from './utils/user-dto.util';
-import { canPreviewAiVideo, canUseAiVideo, isAiVideoAgeLocked } from '../ai-video/ai-video-access';
+import { aiVideoUserHints } from '../ai-video/ai-video-access';
 import { grantWelcomeAiVideoCredits, welcomeCreditsHint } from '../ai-video/ai-video-welcome';
 import { encryptSecret, decryptSecret } from '../../common/utils/crypto.util';
 import { generateFriendCode } from './utils/friend-code.util';
@@ -111,13 +111,14 @@ export class AuthService implements OnModuleInit {
 
   /** C22/C14: UserDto + hareketli yükleme ve yapay zeka video kapıları (tek kaynak fonksiyonlar). */
   private async userDto(user: User) {
+    const ai = await aiVideoUserHints(this.config, this.prisma, user);
     return toUserDto(
       user,
       this.animatedMedia.canCreateAnimated(user),
-      await canUseAiVideo(this.config, this.prisma, user),
-      canPreviewAiVideo(this.config, user),
+      ai.allowed,
+      ai.preview,
       await welcomeCreditsHint(this.prisma, this.config, user),
-      isAiVideoAgeLocked(this.config, user),
+      ai.ageLocked,
     );
   }
 

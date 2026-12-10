@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * AiGrantFormModal — yapay zeka erişimi ver / yenile (C40, yalnız isModerator; dışarıdan guard'lanır).
- * Yenileme: kullanıcı sabit, alanlar dolu. Kullanıcı seçimi mevcut admin kullanıcı listesinden (reşit olmayan elenir).
+ * Yenileme: kullanıcı sabit, alanlar dolu. Kullanıcı seçimi mevcut admin kullanıcı listesinden. Reşit olmayan
+ * yalnız 18'e en fazla 6 ay kaldıysa listelenir ve istisna onayı ister (sahip kararı 2026-12-10; otorite backend).
  * `note` yalnız admin içindir. Doğrulama yalnız UX; otorite backend.
  */
 import { ref, computed, onMounted } from 'vue'
@@ -16,6 +17,7 @@ import KvModal from '@/components/ui/KvModal.vue'
 import KvButton from '@/components/ui/KvButton.vue'
 import KvInput from '@/components/ui/KvInput.vue'
 import KvNumberInput from '@/components/ui/KvNumberInput.vue'
+import KvSwitch from '@/components/ui/KvSwitch.vue'
 import AiGrantUserPicker from './AiGrantUserPicker.vue'
 import type { PickerUser } from './AiGrantUserPicker.vue'
 
@@ -58,8 +60,18 @@ function fieldError(field: string): string | undefined {
 const users = ref<AdminUserDto[]>([])
 const pickedId = computed(() => form.values.userId ?? '')
 const pickerUsers = computed<PickerUser[]>(() =>
-  props.renewing ? [props.renewing.user] : users.value.filter((u) => !u.isMinor && !props.takenUserIds?.includes(u.id)),
+  props.renewing ? [props.renewing.user] : users.value.filter(
+        (u) => (!u.isMinor || u.aiMinorExceptionEligible) && !props.takenUserIds?.includes(u.id),
+      ),
 )
+
+// Reşit olmayan istisnası: seçilen kullanıcı minörse (yenilemede satırdaki bayrak) açık onay şart
+const pickedIsMinor = computed(() =>
+  props.renewing
+    ? props.renewing.minorException
+    : users.value.find((u) => u.id === pickedId.value)?.isMinor === true,
+)
+const minorConfirmed = ref(props.renewing?.minorException ?? false)
 
 onMounted(async () => {
   if (props.renewing) return
@@ -74,13 +86,18 @@ onMounted(async () => {
 const saving = ref(false)
 const saveError = ref('')
 const save = form.handleSubmit(async (v) => {
-  saving.value = true
   saveError.value = ''
+  if (pickedIsMinor.value && !minorConfirmed.value) {
+    saveError.value = t('admin.aiAccess.form.minorRequired')
+    return
+  }
+  saving.value = true
   try {
     await adminApi.upsertAiVideoGrant(v.userId, {
       budgetCredits: v.budgetCredits,
       expiresAt: null, // bitiş tarihi kalktı (sahip 2026-10-31); yenileme eski bitişi de temizler
       ...(v.note && { note: v.note }),
+      ...(pickedIsMinor.value && { minorException: true }),
     })
     toast.success(t('admin.aiAccess.form.saved'))
     emit('saved')
@@ -114,6 +131,20 @@ const save = form.handleSubmit(async (v) => {
         <p v-if="fieldError('budgetCredits')" class="text-[12px] mt-1" style="color: var(--kv-danger);">
           {{ fieldError('budgetCredits') }}
         </p>
+      </div>
+
+      <div
+        v-if="pickedIsMinor"
+        class="flex flex-col gap-2 rounded-[var(--kv-radius-md)] p-3"
+        style="background-color: var(--kv-bg-elevated);"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-[13px] font-semibold" style="color: var(--kv-text-primary);">
+            {{ t('admin.aiAccess.form.minorTitle') }}
+          </span>
+          <KvSwitch v-model="minorConfirmed" :aria-label="t('admin.aiAccess.form.minorTitle')" />
+        </div>
+        <p class="text-[12px]" style="color: var(--kv-text-secondary);">{{ t('admin.aiAccess.form.minorHint') }}</p>
       </div>
 
       <KvInput
