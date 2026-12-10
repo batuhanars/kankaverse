@@ -20,7 +20,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 110,
+      "versionCode": 111,
       "permissions": [
         "android.permission.BLUETOOTH_CONNECT"
       ]

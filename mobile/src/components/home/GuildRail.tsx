@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Polygon } from 'react-native-svg';
@@ -7,7 +8,11 @@ import { GuildRailItem } from './GuildRailItem';
 import { useDmUnreadCount } from '@/stores/unread';
 import { useDmStore } from '@/stores/dm';
 import { useFriendsStore } from '@/stores/friends';
+import { useAuthStore } from '@/stores/auth';
 import { badgeLabel } from '@/utils/badgeLabel';
+import { AiVideoSheet } from '../aiVideo/AiVideoSheet';
+import { AiVideoSparkles } from '../aiVideo/AiVideoSparkles';
+import { showAiVideoAgeNotice } from '../aiVideo/showAiVideoAgeNotice';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 
@@ -63,6 +68,13 @@ export function GuildRail({
     (s) => s.requests.filter((r) => r.direction === 'incoming').length,
   );
   const homeBadgeCount = dmUnreadCount + unseenRequestCount + friendRequestCount;
+  // Yapay zeka girişi (web ServerRail ile aynı yer ve kural): sohbet açmadan üret, sonra hedef seç.
+  // Kapı yalnız arayüz, sunucu otorite. Yaş kilidinde düğme görünür, dokununca 18+ açıklaması çıkar.
+  const aiVideoUsable = useAuthStore(
+    (s) => s.user?.aiVideoAllowed === true || s.user?.aiVideoPreview === true,
+  );
+  const aiVideoAgeLocked = useAuthStore((s) => s.user?.aiVideoAgeLocked === true);
+  const [aiOpen, setAiOpen] = useState(false);
   return (
     // Sabit genişlik SARAN View'da tutulur, ScrollView'a değil — ScrollView'ın kendi `style`ına
     // verilen `width`, flex-row ebeveyn içinde çapraz eksende (yatay) güvenilir uygulanmıyor
@@ -162,7 +174,24 @@ export function GuildRail({
             <Ionicons name="compass-outline" size={24} color={theme.colors.textSecondary} />
           </View>
         </Pressable>
+
+        {aiVideoUsable || aiVideoAgeLocked ? (
+          <Pressable
+            onPress={aiVideoUsable ? () => setAiOpen(true) : showAiVideoAgeNotice}
+            style={styles.addButton}
+            accessibilityRole="button"
+            accessibilityLabel={t('aiVideo.button')}
+          >
+            <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+              <Polygon points={HEX_POINTS} fill={theme.colors.bgElevated} />
+            </Svg>
+            <View style={styles.addIcon}>
+              <AiVideoSparkles size={22} color={theme.colors.textSecondary} />
+            </View>
+          </Pressable>
+        ) : null}
       </ScrollView>
+      {aiVideoUsable ? <AiVideoSheet visible={aiOpen} mode="view" onClose={() => setAiOpen(false)} /> : null}
     </View>
   );
 }
