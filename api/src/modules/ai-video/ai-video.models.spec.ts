@@ -1,4 +1,5 @@
 import {
+  AI_VIDEO_MODEL_TABLE,
   apiIdOf,
   buildPikaBody,
   findModelSpec,
@@ -203,5 +204,13 @@ describe('2026-12-12 Wan 3.0 Prime', () => {
     const prime = findModelSpec('wan-3.0-prime')!;
     expect(apiIdOf(prime, 'reference')).toBe('alibaba/wan3.0-video-prime/omni-video');
     expect({ ...prime, key: wan.key, label: wan.label, apiBase: wan.apiBase }).toEqual(wan);
+  });
+});
+
+describe('2026-12-12 liste sirasi', () => {
+  it('MAGI-2 ve MiniMax H3 Seedance in hemen altinda', () => {
+    const keys = AI_VIDEO_MODEL_TABLE.map((m) => m.key);
+    const i = keys.indexOf('seedance-2.5');
+    expect(keys.slice(i, i + 3)).toEqual(['seedance-2.5', 'magi-2', 'minimax-h3']);
   });
 });
