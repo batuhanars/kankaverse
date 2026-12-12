@@ -108,27 +108,12 @@ function happyWanSpec(key: string, label: string, apiBase: string): AiVideoModel
   };
 }
 
-export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
-  {
-    key: 'pika-2.5',
-    label: 'Pika 2.5',
-    apiBase: 'pika/pika-2.5',
-    durations: [5, 10],
-    resolutions: ['480p', '720p'],
-    aspectField: 'aspect_ratio',
-    aspectRatios: { text: ['16:9', '9:16', '1:1', '4:3'], image: [] },
-    durationField: 'duration_s',
-    imageField: 'image',
-    supportsImage: true,
-    imagePromptRequired: false,
-    audio: 'none',
-    fixed: {},
-    references: null,
-  },
-  {
-    key: 'wan-3.0',
-    label: 'Wan 3.0',
-    apiBase: 'alibaba/wan3.0-video',
+/** Wan 3.0 ve Prime sürümü: alanlar ve sınırlar aynı (2026-12-12 Prime teklif ucuyla sınandı), yalnız fiyat farklı. */
+function wan30Spec(key: string, label: string, apiBase: string): AiVideoModelSpec {
+  return {
+    key,
+    label,
+    apiBase,
     durations: secondsRange(5, 30),
     resolutions: ['480p', '720p'],
     aspectField: 'ratio',
@@ -160,7 +145,28 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
       aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
       tagFormat: '{Kind} {n}',
     },
+  };
+}
+
+export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
+  {
+    key: 'pika-2.5',
+    label: 'Pika 2.5',
+    apiBase: 'pika/pika-2.5',
+    durations: [5, 10],
+    resolutions: ['480p', '720p'],
+    aspectField: 'aspect_ratio',
+    aspectRatios: { text: ['16:9', '9:16', '1:1', '4:3'], image: [] },
+    durationField: 'duration_s',
+    imageField: 'image',
+    supportsImage: true,
+    imagePromptRequired: false,
+    audio: 'none',
+    fixed: {},
+    references: null,
   },
+  wan30Spec('wan-3.0', 'Wan 3.0', 'alibaba/wan3.0-video'),
+  wan30Spec('wan-3.0-prime', 'Wan 3.0 Prime', 'alibaba/wan3.0-video-prime'),
   happyWanSpec('happywan', 'HappyWan', 'alibaba/happywan'),
   happyWanSpec('happywan-prime', 'HappyWan Prime', 'alibaba/happywan-prime'),
   {
@@ -184,7 +190,8 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
     key: 'seedance-2.5',
     label: 'Seedance 2.5',
     apiBase: 'bytedance/seedance-2.5',
-    durations: secondsRange(5, 15),
+    // 2026-12-12: sağlayıcı süreyi 4-30 sn'ye çıkardı (Seedance25*Request.duration); arayüz 5'ten başlar.
+    durations: secondsRange(5, 30),
     resolutions: ['480p', '720p'],
     aspectField: 'ratio',
     // Görselden üretimde oran sabit 'adaptive' (görselin oranı): alan gönderilmez.
@@ -303,6 +310,70 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
       requiresVisual: true,
       voiceConsentField: 'voice_consent_attested',
       fields: { image: 'image', video: 'video', audio: 'audio' },
+      max: { image: 9, video: 3, audio: 3 },
+      videoTotalMaxS: 15,
+      videoMaxS: 15,
+      audioMaxS: 15,
+      audioTotalMaxS: 15,
+      minS: 2,
+      aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+      tagFormat: '{Kind} {n}',
+    },
+  },
+  // 2026-12-12: Sand AI MAGI-2. OpenAPI dosyasında yok, katalogda var; alanlar teklif ucuyla sınandı
+  // (gövde sıkı doğrulanıyor, fazla alan 400). 4-30 sn, yalnız 1080p, sesli (`generate_audio` varsayılan açık).
+  // Görselden üretimde istem isteğe bağlı, oran da kabul ediliyor. Referans: 10 görsel, 5 video, 5 ses,
+  // yalnız ses de verilebilir. Video/ses süre sınırı katalogda yok: Wan omni değerleri varsayım, canlıda sınanacak.
+  {
+    key: 'magi-2',
+    label: 'MAGI-2',
+    apiBase: 'sand-ai/magi-2',
+    durations: secondsRange(5, 30),
+    resolutions: ['1080p'],
+    aspectField: 'ratio',
+    aspectRatios: {
+      text: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+      image: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+    },
+    durationField: 'duration',
+    imageField: 'image_url',
+    supportsImage: true,
+    imagePromptRequired: false,
+    audio: 'default',
+    fixed: {},
+    references: {
+      apiFunction: 'reference-to-video',
+      fields: { image: 'image_urls', video: 'video_urls', audio: 'audio_urls' },
+      max: { image: 10, video: 5, audio: 5 },
+      videoTotalMaxS: 15,
+      videoMaxS: 15,
+      audioMaxS: 30,
+      audioTotalMaxS: 5 * 30,
+      minS: 0,
+      aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+      tagFormat: '{Kind} {n}',
+    },
+  },
+  // 2026-12-12: MiniMax H3 (H3*Request). 4-15 sn, sesli; çözünürlük büyük harf ('768P'); 2K pahalı, verilmez.
+  // Görselden üretimde oran alanı yok, istem her kipte zorunlu. Referans: 9 görsel (ilk 5 ücretsiz), 3 video
+  // (toplam 15 sn), 3 ses; yalnız ses de verilebilir. İstemde "Image 1". Ses süre sınırı şemada yok: 15 sn varsayım.
+  {
+    key: 'minimax-h3',
+    label: 'MiniMax H3',
+    apiBase: 'minimax/h3',
+    durations: secondsRange(5, 15),
+    resolutions: ['768P'],
+    aspectField: 'ratio',
+    aspectRatios: { text: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], image: [] },
+    durationField: 'duration',
+    imageField: 'first_frame_image',
+    supportsImage: true,
+    imagePromptRequired: true,
+    audio: 'always',
+    fixed: { aigc_watermark: false },
+    references: {
+      apiFunction: 'reference-to-video',
+      fields: { image: 'image_urls', video: 'video_urls', audio: 'audio_urls' },
       max: { image: 9, video: 3, audio: 3 },
       videoTotalMaxS: 15,
       videoMaxS: 15,

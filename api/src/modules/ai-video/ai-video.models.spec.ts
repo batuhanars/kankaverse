@@ -146,3 +146,62 @@ describe('2026-12-08 HappyWan ve HappyWan Prime', () => {
     expect(findModelSpec('happyhorse-1.1')).toBeUndefined();
   });
 });
+
+describe('2026-12-12 Seedance 30 sn, MAGI-2, MiniMax H3', () => {
+  it('Seedance 2.5 sureleri 5-30 sn', () => {
+    const seed = findModelSpec('seedance-2.5')!;
+    expect(seed.durations[0]).toBe(5);
+    expect(seed.durations.at(-1)).toBe(30);
+  });
+
+  it('MAGI-2 govdeleri teklif ucunda sinanan alanlarla kurulur', () => {
+    const magi = findModelSpec('magi-2')!;
+    expect(apiIdOf(magi, 'text')).toBe('sand-ai/magi-2/text-to-video');
+    expect(
+      buildPikaBody(magi, {
+        resolution: '1080p',
+        durationS: 10,
+        image: 'https://i',
+        aspectRatio: '9:16',
+      }),
+    ).toEqual({ resolution: '1080p', duration: 10, ratio: '9:16', image_url: 'https://i' });
+    expect(
+      buildPikaBody(magi, {
+        prompt: 'Image 1',
+        resolution: '1080p',
+        durationS: 30,
+        referenceUrls: { image: ['https://a'], video: [], audio: ['https://b'] },
+      }),
+    ).toEqual({
+      prompt: 'Image 1',
+      resolution: '1080p',
+      duration: 30,
+      image_urls: ['https://a'],
+      audio_urls: ['https://b'],
+    });
+  });
+
+  it('MiniMax H3 buyuk harf cozunurluk ve ilk kare alaniyla kurulur', () => {
+    const h3 = findModelSpec('minimax-h3')!;
+    expect(apiIdOf(h3, 'reference')).toBe('minimax/h3/reference-to-video');
+    expect(
+      buildPikaBody(h3, { prompt: 'x', resolution: '768P', durationS: 15, image: 'https://i' }),
+    ).toEqual({
+      prompt: 'x',
+      resolution: '768P',
+      duration: 15,
+      first_frame_image: 'https://i',
+      aigc_watermark: false,
+    });
+    expect(h3.references!.requiresVisual).toBeUndefined();
+  });
+});
+
+describe('2026-12-12 Wan 3.0 Prime', () => {
+  it('Wan 3.0 ile ayni alanlar, kendi api yolu', () => {
+    const wan = findModelSpec('wan-3.0')!;
+    const prime = findModelSpec('wan-3.0-prime')!;
+    expect(apiIdOf(prime, 'reference')).toBe('alibaba/wan3.0-video-prime/omni-video');
+    expect({ ...prime, key: wan.key, label: wan.label, apiBase: wan.apiBase }).toEqual(wan);
+  });
+});
