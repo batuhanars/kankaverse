@@ -16,9 +16,9 @@
     <div class="hero-inner kv-container">
       <div class="hero-copy">
         <span class="eyebrow">Türkiye'nin sohbet evreni</span>
-        <h1 class="title">Arkadaşlarınla buluştuğun<br />kendi sohbet evrenin.</h1>
+        <h1 class="title">Kankalarınla buluştuğun<br />kendi sohbet evrenin.</h1>
         <p class="lede">
-          Kankaverse, toplulukların, oyuncuların ve arkadaş gruplarının sesli ve yazılı buluştuğu
+          Kankaverse, toplulukların, oyuncuların ve kanka gruplarının sesli ve yazılı buluştuğu
           güvenli sohbet platformu. Türkçe, yerli ve sana göre.
         </p>
         <div class="cta-row">

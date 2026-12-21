@@ -3,11 +3,11 @@
 const items = [
   {
     title: 'Sesli & yazılı sohbet',
-    body: 'Düşük gecikmeli ses kanalları, anlık mesajlaşma ve topluluk sunucuları. Konuş, yaz, paylaş.',
+    body: 'Düşük gecikmeli ses kanalları, anlık mesajlaşma ve topluluk ortamları. Konuş, yaz, paylaş.',
   },
   {
     title: 'Topluluğunu kur',
-    body: 'Sunucular, kanallar ve roller. Kendi düzenini kur, ekibini topla, kurallarını sen belirle.',
+    body: 'Ortamlar, kanallar ve roller. Kendi düzenini kur, ekibini topla, kurallarını sen belirle.',
   },
   {
     title: 'Yerli ve sana yakın',
