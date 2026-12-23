@@ -89,6 +89,7 @@ declare class NativeConversationNotificationModule extends NativeModule<TapEvent
     text: string,
     timestamp: number,
     meAvatarUrl: string | null,
+    sent: boolean,
   ): Promise<boolean>;
   updateMessageText?(conversationId: string, messageId: string, text: string): Promise<boolean>;
   finishQuickReply?(): Promise<void>;
@@ -132,14 +133,15 @@ export function dismissConversationNotification(conversationId: string): Promise
   return native?.dismiss(conversationId) ?? Promise.resolve();
 }
 
-/** bildirime "ben"den mesaj ekler. Bildirim yoksa/modül eskiyse false. */
+/** bildirime "ben"den mesaj ekler; `sent` ise "Okundu" düğmesi kalkar. Bildirim yoksa/modül eskiyse false. */
 export function appendOwnReplyToNotification(
   conversationId: string,
   text: string,
   timestamp: number,
-  meAvatarUrl: string | null = null,
+  meAvatarUrl: string | null,
+  sent: boolean,
 ): Promise<boolean> {
-  return native?.appendOwnReply?.(conversationId, text, timestamp, meAvatarUrl) ?? Promise.resolve(false);
+  return native?.appendOwnReply?.(conversationId, text, timestamp, meAvatarUrl, sent) ?? Promise.resolve(false);
 }
 
 /** E3: görünen bildirimdeki mesaj satırının metnini değiştirir. Satır/bildirim yoksa ya da modül eskiyse false. */

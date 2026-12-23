@@ -84,7 +84,7 @@ async function runAction(data: ReplyTaskData): Promise<void> {
   const meAvatarUrl = await loadOwnAvatarUrl();
   try {
     await sendReply(data.conversationId, text);
-    await appendOwnReplyToNotification(data.conversationId, text, timestamp, meAvatarUrl);
+    await appendOwnReplyToNotification(data.conversationId, text, timestamp, meAvatarUrl, true);
   } catch {
     try {
       await appendOwnReplyToNotification(
@@ -92,6 +92,7 @@ async function runAction(data: ReplyTaskData): Promise<void> {
         `${t('mobile.notifications.replyFailed')}: ${text}`,
         timestamp,
         meAvatarUrl,
+        false,
       );
     } catch {
       // Bildirim de guncellenemiyorsa yapilacak bir sey yok.

@@ -80,10 +80,10 @@ class ConversationNotificationModule : Module() {
     }
 
     // Hizli cevap: bildirime "ben"den mesaj ekler (yanit gitti / gonderilemedi gostergesi).
-    AsyncFunction("appendOwnReply") { conversationId: String, text: String, timestamp: Double, meAvatarUrl: String? ->
+    AsyncFunction("appendOwnReply") { conversationId: String, text: String, timestamp: Double, meAvatarUrl: String?, sent: Boolean ->
       val context = appContext.reactContext
       if (context != null) {
-        ConversationNotifier.appendOwnReply(context, conversationId, text, timestamp.toLong(), meAvatarUrl)
+        ConversationNotifier.appendOwnReply(context, conversationId, text, timestamp.toLong(), meAvatarUrl, sent)
       } else {
         false
       }

@@ -237,6 +237,7 @@ object ConversationNotifier {
    * intent'i acikca korunur. Bildirim yoksa false (kullanici kapatmis).
    * Ayni cagri hata gostergesi icin de kullanilir (JS metni hazirlar). Yeniden notify, RemoteInput'un
    * donen halkasini da kapatir.
+   * `sent`: cevap gitti, "Okundu" eylemi kalkar (cevap yazan okumustur); yeni mesaj gelince `show` geri koyar.
    */
   fun appendOwnReply(
     context: Context,
@@ -244,6 +245,7 @@ object ConversationNotifier {
     text: String,
     timestamp: Long,
     meAvatarUrl: String?,
+    sent: Boolean,
   ): Boolean {
     val active = activeConversationNotification(context, conversationId) ?: return false
     val old = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(active.notification)
@@ -260,7 +262,7 @@ object ConversationNotifier {
     old.conversationTitle?.let { style.conversationTitle = it }
     val own = NotificationCompat.MessagingStyle.Message(text, timestamp, null as Person?)
     (old.messages + own).sortedBy { it.timestamp }.takeLast(MAX_MESSAGES).forEach { style.addMessage(it) }
-    return repost(context, conversationId, active.notification, style, text, timestamp)
+    return repost(context, conversationId, active.notification, style, text, timestamp, dropMarkRead = sent)
   }
 
   /**
@@ -330,6 +332,7 @@ object ConversationNotifier {
    * Gorunen bildirimi yeni stille sessizce yeniden kurar (C52 `appendOwnReply` ve E3 `updateMessageText`
    * ortak yolu). Yapicinin kopyalamasina guvenme: dokunma intent'i ve eylemler (Cevapla/Okundu/Sessize al)
    * acikca tasinir; ayni PendingIntent'ler yeniden kullanilir (ekstralar ve RemoteInput sabit).
+   * `dropMarkRead`: Okundu eylemi tasinmaz.
    */
   private fun repost(
     context: Context,
@@ -338,6 +341,7 @@ object ConversationNotifier {
     style: NotificationCompat.MessagingStyle,
     contentText: CharSequence,
     whenMs: Long,
+    dropMarkRead: Boolean = false,
   ): Boolean {
     val builder = NotificationCompat.Builder(context, source)
       .setStyle(style)
@@ -349,7 +353,9 @@ object ConversationNotifier {
     source.contentIntent?.let { builder.setContentIntent(it) }
     builder.clearActions()
     for (i in 0 until NotificationCompat.getActionCount(source)) {
-      NotificationCompat.getAction(source, i)?.let { builder.addAction(it) }
+      val action = NotificationCompat.getAction(source, i) ?: continue
+      if (dropMarkRead && action.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ) continue
+      builder.addAction(action)
     }
     return try {
       NotificationManagerCompat.from(context).notify(conversationId, conversationId.hashCode(), builder.build())
