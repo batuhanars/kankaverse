@@ -513,6 +513,14 @@ export class E2eeEngine {
     return this.run((ctx) => ctx.store.patchFlags({ historyAsked: true }))
   }
 
+  /**
+   * Mesajın yerel depoda kalıcı sonucu var mı (çözüldü ya da kesin çözülemez). Ekrandaki `undecryptable` durumu geçici
+   * hatada da (ağ yok, grup henüz gelmedi) verildiği için liste önizlemesi kalıcı kararı buradan alır.
+   */
+  hasRecord(messageId: string): Promise<boolean> {
+    return this.run(async (ctx) => (await ctx.store.loadMessage(messageId)) !== null)
+  }
+
   /** Yanıt alıntısının düz metni depodan; yoksa null (arayüz "Şifreli mesaj" der). */
   async quoteText(messageId: string): Promise<string | null> {
     const rec = await this.run((ctx) => ctx.store.loadMessage(messageId))

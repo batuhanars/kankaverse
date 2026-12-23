@@ -41,7 +41,6 @@ import { VoiceService } from '../../voice/voice.service';
 import { GamesService } from '../../../shared/games/games.service';
 import {
   E2EE_PUSH_COMMIT_MAX,
-  E2EE_PUSH_COMMIT_WINDOW_MS,
   E2EE_PUSH_DATA_MAX_BYTES,
   E2EE_PUSH_GENERIC_TEXT,
   E2EE_PUSH_MAX_CIPHERTEXT,
@@ -1071,18 +1070,15 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   /**
-   * C66 §2 — son 30 dk içindeki en yeni en çok 2 handshake commit'ini push'un `e2ee.commits` alanına koyar
-   * (epoch artan). Boyut, push.service'in FCM `data` olarak gönderdiği v2 nesnesinin JSON bayt uzunluğuyla
-   * ölçülür (en yeniden geriye eklenir); sığmayan atlanır ve içeriksiz log yazılır. Hata push'u bozmaz.
+   * C66 §2 — kanalın en yeni en çok 2 handshake commit'ini push'un `e2ee.commits` alanına koyar (epoch artan).
+   * Rev.1: zaman sınırı yok; uygulamasını günlerce açmayan alıcı da eksik commit'i push'tan alır.
+   * Boyut, push.service'in FCM `data` olarak gönderdiği v2 nesnesinin JSON bayt uzunluğuyla ölçülür (en yeniden geriye eklenir); sığmayan atlanır ve içeriksiz log yazılır. Hata push'u bozmaz.
    */
   private async attachPushCommits(channelId: string, v2: V2MessageData): Promise<void> {
     if (!v2.e2ee) return;
     try {
       const rows = await this.prisma.e2eeHandshake.findMany({
-        where: {
-          channelId,
-          createdAt: { gte: new Date(Date.now() - E2EE_PUSH_COMMIT_WINDOW_MS) },
-        },
+        where: { channelId },
         orderBy: { epoch: 'desc' },
         take: E2EE_PUSH_COMMIT_MAX,
         select: { epoch: true, commit: true },

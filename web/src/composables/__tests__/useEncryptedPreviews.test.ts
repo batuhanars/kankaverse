@@ -72,6 +72,7 @@ describe('useEncryptedPreviews', () => {
     let stored: string | null = null
     vi.spyOn(store, 'plainText').mockImplementation(() => Promise.resolve(stored))
     store.engine = {} as never
+    vi.spyOn(store, 'hasRecord').mockImplementation(() => Promise.resolve(stored !== null))
     const prefetch = vi.spyOn(store, 'prefetchPreview').mockImplementation(() => {
       stored = 'kapaliyken gelen'
       store.plainTick++
@@ -96,6 +97,7 @@ describe('useEncryptedPreviews', () => {
   it('E5b Parça C: son mesaj cihaz öncesiyse önizleme boş işaretlenir ("Şifreli mesaj" yazılmaz)', async () => {
     const store = useE2eeStore()
     vi.spyOn(store, 'plainText').mockResolvedValue(null)
+    vi.spyOn(store, 'hasRecord').mockResolvedValue(true)
     store.engine = {} as never
     vi.spyOn(store, 'prefetchPreview').mockResolvedValue([
       { id: 'm1', encrypted: true, e2eeStatus: 'undecryptable' } as never,
@@ -109,5 +111,37 @@ describe('useEncryptedPreviews', () => {
     )!
     await vi.waitFor(() => expect(previews.value.m1).toBe(''))
     scope.stop()
+  })
+
+  it('ilk deneme geçici hatayla boşa giderse önizleme gizlenmez, kendiliğinden yeniden denenir', async () => {
+    vi.useFakeTimers()
+    const store = useE2eeStore()
+    let stored: string | null = null
+    vi.spyOn(store, 'plainText').mockImplementation(() => Promise.resolve(stored))
+    vi.spyOn(store, 'hasRecord').mockImplementation(() => Promise.resolve(stored !== null))
+    store.engine = {} as never
+    const prefetch = vi
+      .spyOn(store, 'prefetchPreview')
+      .mockResolvedValueOnce([{ id: 'm1', encrypted: true, e2eeStatus: 'undecryptable' } as never])
+      .mockImplementationOnce(() => {
+        stored = 'sonradan geldi'
+        store.plainTick++
+        return Promise.resolve([])
+      })
+    const scope = effectScope()
+    const { previews } = scope.run(() =>
+      useEncryptedPreviews(
+        () => [ch('a', { id: 'm1', encrypted: true })],
+        () => null,
+      ),
+    )!
+    await vi.advanceTimersByTimeAsync(100)
+    expect(prefetch).toHaveBeenCalledTimes(1)
+    expect('m1' in previews.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(prefetch).toHaveBeenCalledTimes(2)
+    expect(previews.value.m1).toBe('sonradan geldi')
+    scope.stop()
+    vi.useRealTimers()
   })
 })

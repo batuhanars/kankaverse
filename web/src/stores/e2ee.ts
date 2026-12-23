@@ -233,6 +233,11 @@ export const useE2eeStore = defineStore('e2ee', () => {
     }
   }
 
+  /** Mesajın yerel depoda kalıcı sonucu var mı; yoksa çözememe geçicidir (ağ, henüz gelmeyen grup). */
+  async function hasRecord(messageId: string): Promise<boolean> {
+    return (await engine.value?.hasRecord(messageId).catch(() => false)) ?? false
+  }
+
   /**
    * DM listesi önizlemesi (2026-11-12 sahip bulgusu): uygulama kapalıyken gelen şifreli son mesaj yerel depoda
    * yok, liste "Şifreli mesaj" gösteriyordu, sohbete girip çıkınca düzeliyordu. Sohbet açılışıyla AYNI yol
@@ -353,6 +358,7 @@ export const useE2eeStore = defineStore('e2ee', () => {
     syncChannel,
     plainTick,
     plainText,
+    hasRecord,
     prefetchPreview,
     resolveSocketPreview,
     hydrate,

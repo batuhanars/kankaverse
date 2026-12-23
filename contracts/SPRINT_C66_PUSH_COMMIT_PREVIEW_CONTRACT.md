@@ -58,3 +58,14 @@ süreleri; toplam ≤ 1 sn. Uygulama açılınca sohbet normal, "tanınmayan cih
 
 ## §6 Yeniden değerlendirme tetikleri (kurul)
 Dışarıda kalma oranı > %20; Redmi'de süre > 1 sn; grup DM üye sınırı büyütülürse.
+
+## §7 Rev.1 (2026-12-23, sahip onayı): zaman penceresi kalktı
+**Belirti:** uygulamaya uzun süre girilmeyince bildirimler "Yeni mesaj" kalıyor, DM listesinde de içerik görünmüyor.
+- §1.2 değişti: 30 dakika penceresi YOK; push'a kanalın en yeni en çok 2 commit'i, boyut (3800 bayt) sığdıkça her zaman girer.
+- §1.3 değişti: cihazın zaten işlediği commit'ler (`epoch < yerel epoch`) atlanır; KALANLAR yerel epoch'tan başlayıp
+  kesintisiz olmalı, yoksa hiçbiri uygulanmaz. Bellekte uygulama ve depoya yazmama şartı (§1.1) aynen.
+- DM listesi (web + mobil): arka plan çözmesi artık tek deneme değil; `PreviewAttempts` geçici hatada 3/10/30 sn sonra
+  yeniden dener. Kalıcı karar yalnız yerel kayıttan (`engine.hasRecord`) verilir. Mobilde yalnız uygulama öndeyken çalışır.
+- 🔴 **Yayın sırası: önce mobil sürüm, sonra api.** Eski mobil sürüm (vc111 ve öncesi) bilinen commit'i atlamaz; api önce
+  çıkarsa tek commit geride kalan eski cihazda bugün çalışan ilk 30 dakika da genel metne düşer.
+- Bilinen sınır: kapalıyken 3 ve üzeri commit kaçarsa bildirim yine genel metinle çıkar (liste uygulama açılınca düzelir).

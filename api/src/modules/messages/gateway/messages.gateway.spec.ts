@@ -813,16 +813,15 @@ describe('MessagesGateway.notifyDmActivity — push (M3 §2.6)', () => {
       const row = (epoch: number, len = 100) => ({ epoch, commit: Buffer.alloc(len, epoch) });
       const sentE2ee = () => pushSendToUsersMock.mock.calls[0][1].v2.e2ee;
 
-      it('sorgu: kanal + 30 dk pencere + en yeni 2, kanal başına tek sorgu', async () => {
+      it('sorgu: kanal + en yeni 2, zaman sınırı YOK (Rev.1), kanal başına tek sorgu', async () => {
         setup(true);
         prismaMock.e2eeHandshake.findMany.mockResolvedValue([]);
         await gateway.notifyDmActivity(DM_CHANNEL_ID, encDto());
         expect(prismaMock.e2eeHandshake.findMany).toHaveBeenCalledTimes(1);
         const arg = prismaMock.e2eeHandshake.findMany.mock.calls[0][0];
-        expect(arg.where.channelId).toBe(DM_CHANNEL_ID);
+        expect(arg.where).toEqual({ channelId: DM_CHANNEL_ID });
+        expect(arg.orderBy).toEqual({ epoch: 'desc' });
         expect(arg.take).toBe(2);
-        const gte = arg.where.createdAt.gte.getTime();
-        expect(Math.abs(Date.now() - 30 * 60 * 1000 - gte)).toBeLessThan(5000);
       });
 
       it('commit yoksa commits alanı yok', async () => {

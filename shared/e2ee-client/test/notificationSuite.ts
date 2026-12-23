@@ -309,6 +309,23 @@ export function notificationSuite(label: string) {
       expect(await offline.previewWithCommits(m1, [{ epoch: 99, commit: 'AAAA' }])).toEqual({ kind: 'text', body: 'normal' })
     })
 
+    it('Rev.1: push bilinen commiti de taşırsa atlanır, eksik olan uygulanır; depo aynı', async () => {
+      const { B1, m2 } = await behind()
+      const before = await dump(B1)
+      const known = { epoch: 0, commit: server.handshakes.find((h) => h.channelId === CH && h.epoch === 0)?.commit ?? 'AAAA' }
+      expect(await (await local(B1)).previewWithCommits(m2, [known, ...pushCommits()])).toEqual({ kind: 'text', body: 'yeni epoch metni' })
+      expect(await dump(B1)).toEqual(before)
+    })
+
+    it('hasRecord: geçici çözülememe kayıt bırakmaz, çözülen mesaj bırakır', async () => {
+      const { B1, m2 } = await behind()
+      const offline = await local(B1)
+      await offline.previewWithCommits(m2, [])
+      expect(await offline.hasRecord('m2')).toBe(false)
+      await show(B1, [m2])
+      expect(await (await local(B1)).hasRecord('m2')).toBe(true)
+    })
+
     it('yanlış epoch, boşluk ya da bozuk commit: unavailable, depo aynı', async () => {
       const { B1, m2 } = await behind()
       const before = await dump(B1)

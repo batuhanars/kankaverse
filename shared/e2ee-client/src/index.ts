@@ -41,6 +41,7 @@ export {
   type SafetyCodeView,
   type TransferIdentity,
 } from './identity'
+export { PreviewAttempts } from './previewAttempts'
 export { isBeforeDevice, reachedDeviceBoundary, visibleMessages, type VisibilityMessage } from './historyVisibility'
 export {
   BACKUP_MIN_INTERVAL_MS,

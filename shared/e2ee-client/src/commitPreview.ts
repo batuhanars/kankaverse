@@ -29,17 +29,20 @@ export async function previewInMemory(
     const devices = devicesOf(snapshot)
     const ownDeviceId = (await ctx.getDevice()).deviceId
     if (!msg.senderDeviceId || msg.senderDeviceId === ownDeviceId) return null
-    // §1.3: ilk commit yerel epoch'a eşit, sonrası kesintisiz; yoksa HİÇBİRİ uygulanmaz.
+    // Rev.1: sunucu alıcının epoch'unu bilmez, hep en yenileri yollar; bu cihazın zaten işledikleri atlanır.
+    const missing = commits.filter((c) => c.epoch >= group.epoch)
+    if (missing.length === 0) return null
+    // §1.3: kalanların ilki yerel epoch'a eşit, sonrası kesintisiz; yoksa HİÇBİRİ uygulanmaz.
     let expected = group.epoch
-    for (const c of commits) {
+    for (const c of missing) {
       if (!Number.isInteger(c.epoch) || c.epoch !== expected) return null
       expected++
     }
-    for (const c of commits) {
+    for (const c of missing) {
       const { removed } = await group.processCommitForPreview(fromB64(c.commit), devices.registered)
       if (removed) return null
     }
-    ctx.metric?.('push-step commit-apply', Date.now() - t0, commits.length)
+    ctx.metric?.('push-step commit-apply', Date.now() - t0, missing.length)
     const { payload } = await group.decrypt(fromB64(msg.ciphertext), msg.senderDeviceId)
     const rec = decryptToRecord(payload, {
       channelId: msg.channelId,

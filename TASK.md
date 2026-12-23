@@ -4717,6 +4717,16 @@ başka bir sebeple (ör. D62 arama reddetme) zaten geçilecekse aynı turda çö
 - [x] mobil: "Ben" sekmesi satırı + `ReportSheet` genel kipi (§2)
 - [x] web: moderasyon kuyruğunda GENERAL etiketi + "Bildiren" (§3)
 - [x] doğrulama: api jest + tsc, web vue-tsc -b + eslint + vite build, mobil typecheck + lint + vitest
-- [ ] R7 sahip diff onayı → commit + deploy
+- [x] R7 sahip diff onayı → commit + deploy (2026-12-03, imaj 17065e43)
 - [ ] AAB 107 yeniden derleme + Play gönderimi (§5)
 - [ ] sahip cihaz turu: Ben → Güvenlik endişesi bildir → kuyrukta görünüyor
+
+## Sprint C66 Rev.1 + mobil klavye/güvenli alan düzeltmeleri — 2026-12-23
+
+> Sözleşme: `contracts/SPRINT_C66_PUSH_COMMIT_PREVIEW_CONTRACT.md` §7. api + e2ee-client + web + mobil. R7.
+
+- [x] api: push commit penceresi kalktı; e2ee-client: bilinen commit atlanır
+- [x] web + mobil: DM listesi önizlemesi geçici hatada yeniden denenir
+- [x] mobil: hedef seçici güvenli alan payı; `keyboard-resize` modülü (klavye emoji paneli)
+- [ ] R7 sahip diff onayı → commit + deploy
+- [ ] yeni AAB + sahip cihaz turu (bildirim metni, DM listesi, emoji paneli, "Nereye gönderilsin?")
