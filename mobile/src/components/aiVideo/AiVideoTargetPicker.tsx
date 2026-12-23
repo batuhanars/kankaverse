@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ShareTargetList, type ShareTarget } from '../share/ShareTargetList';
+import { sheetBottomPadding } from '../home/sheetInsets';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 
 interface Props {
   sending: boolean;
   error: string;
+  /** Klavye açıkken gezinme çubuğu payı verilmez (klavye zaten örtüyor). */
+  keyboardVisible: boolean;
   onSend: (target: ShareTarget) => void;
   onClose: () => void;
 }
@@ -17,11 +21,13 @@ interface Props {
  * yerine sayfanın İÇİNDE tam kaplayan katman olarak çizilir (Android'de iç içe Modal klavye/geri tuşu
  * sorunları çıkarır). Liste C41'in `ShareTargetList`i, değiştirilmeden.
  */
-export function AiVideoTargetPicker({ sending, error, onSend, onClose }: Props) {
+export function AiVideoTargetPicker({ sending, error, keyboardVisible, onSend, onClose }: Props) {
+  // Katman tam ekran: üstte durum çubuğu, altta gezinme tuşları payı ister.
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState<ShareTarget | null>(null);
   return (
-    <View style={styles.cover}>
+    <View style={[styles.cover, { paddingTop: insets.top }]}>
       <View style={styles.head}>
         <Text style={styles.title}>{t('aiVideo.sendTargetTitle')}</Text>
         <Pressable onPress={onClose} disabled={sending} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.close')}>
@@ -41,7 +47,7 @@ export function AiVideoTargetPicker({ sending, error, onSend, onClose }: Props) 
       <View style={styles.list}>
         <ShareTargetList query={query} selectedId={target?.id ?? null} disabled={sending} onSelect={setTarget} />
       </View>
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: keyboardVisible ? 12 : sheetBottomPadding(insets.bottom) }]}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable
           onPress={() => target && onSend(target)}

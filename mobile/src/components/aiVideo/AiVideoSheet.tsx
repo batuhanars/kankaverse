@@ -239,110 +239,115 @@ function SheetBody({
 
   return (
     <KeyboardAvoidingView style={styles.backdrop} behavior="padding">
-      <Pressable style={styles.tap} onPress={close} />
-      <View style={[styles.sheet, { maxHeight: height * 0.92 }]}>
-        <View style={styles.head}>
-          <Text style={styles.title}>{t(row ? 'aiVideo.previewTitle' : 'aiVideo.title')}</Text>
-          <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.close')}>
-            <Ionicons name="close" size={24} color={theme.colors.textSecondary} />
-          </Pressable>
-        </View>
-        {unverified ? <EmailVerificationBanner /> : null}
-        {/* Sayfa klavyeyle küçülünce istem görünür alana alınır. Kaydırma küçülmeden önce yapılsa sınıra takılırdı. */}
-        <ScrollView
-          ref={scrollRef}
-          onLayout={() => {
-            if (keyboard && !row && !ai.job) scrollRef.current?.scrollTo({ y: promptY.current, animated: true });
-          }}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.body}
-          showsVerticalScrollIndicator={false}
-        >
-          {row ? (
-            <AiVideoPreview
-              row={row}
-              mode={mode}
-              busy={ai.busy}
-              error={ai.error}
-              modelLabel={modelLabel}
-              onSave={() => void actions.save()}
-              onPrimary={() => (mode === 'view' ? setPicking(true) : void actions.primary())}
-              onNew={newOne}
-              onDelete={() => void onRemove(row.id)}
-            />
-          ) : (
-            <>
-              {ai.job ? (
-                <AiVideoProgress job={ai.job} working={ai.working} saving={ai.saving} elapsedSec={ai.elapsedSec} onNew={newOne} />
-              ) : (
-                <AiVideoForm ai={ai} onPromptLayout={(y) => (promptY.current = y)} />
-              )}
-              {/* Form açıkken hata alttaki sabit alanda (AiVideoCostBar); ilerleme görünümünde o alan yok. */}
-              {ai.job && ai.error ? <Text style={styles.error}>{ai.error}</Text> : null}
-              <AiVideoRecentList
-                rows={others}
-                statusLabel={ai.statusLabel}
-                onOpen={onOpen}
-                onRemove={(id) => void onRemove(id)}
-                onClear={() => setConfirmClear(true)}
-              />
-            </>
-          )}
-        </ScrollView>
-        {!row && !ai.job ? (
-          <View style={[styles.footer, { paddingBottom: keyboard ? 12 : sheetBottomPadding(bottomInset) }]}>
-            {/* 2026-11-29: kural notu beyan bloğunda (ek varken); onay kutusu yalnız sesi kapsıyor, yüz kısmı burada kalır. */}
-            {ai.refs.items.length > 0 ? <Text style={styles.rule}>{t('mobile.aiVideoRefs.rule')}</Text> : null}
-            {ai.needsVoiceConsent ? (
-              <AiVideoVoiceConsent checked={ai.voiceConsent} onToggle={() => ai.setVoiceConsent(!ai.voiceConsent)} />
-            ) : null}
-            <AiVideoCostBar
-              durationS={form.durationS}
-              estimateCredits={form.estimateCredits}
-              estimating={form.estimating}
-              estimateFailed={form.estimateFailed}
-              canSubmit={canSubmit}
-              inProgress={ai.inProgress}
-              hasVideo={ai.refs.items.some((i) => i.kind === 'video')}
-              busy={ai.busy}
-              error={ai.error}
-              locked={ai.locked}
-              unverified={unverified}
-              welcomeCredits={welcomeCredits}
-              grant={form.options?.grant ?? null}
-              onSubmit={() => void ai.submit()}
-            />
+      {/* Mutlak konumlu katman (hedef seçici) üst kabın dolgusunu yok sayar; klavye payına bu iç kap sayesinde uyar. */}
+      <View style={styles.content}>
+        <Pressable style={styles.tap} onPress={close} />
+        <View style={[styles.sheet, { maxHeight: height * 0.92 }]}>
+          <View style={styles.head}>
+            <Text style={styles.title}>{t(row ? 'aiVideo.previewTitle' : 'aiVideo.title')}</Text>
+            <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+              <Ionicons name="close" size={24} color={theme.colors.textSecondary} />
+            </Pressable>
           </View>
-        ) : (
-          <View style={{ height: keyboard ? 12 : sheetBottomPadding(bottomInset) }} />
-        )}
+          {unverified ? <EmailVerificationBanner /> : null}
+          {/* Sayfa klavyeyle küçülünce istem görünür alana alınır. Kaydırma küçülmeden önce yapılsa sınıra takılırdı. */}
+          <ScrollView
+            ref={scrollRef}
+            onLayout={() => {
+              if (keyboard && !row && !ai.job) scrollRef.current?.scrollTo({ y: promptY.current, animated: true });
+            }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+            showsVerticalScrollIndicator={false}
+          >
+            {row ? (
+              <AiVideoPreview
+                row={row}
+                mode={mode}
+                busy={ai.busy}
+                error={ai.error}
+                modelLabel={modelLabel}
+                onSave={() => void actions.save()}
+                onPrimary={() => (mode === 'view' ? setPicking(true) : void actions.primary())}
+                onNew={newOne}
+                onDelete={() => void onRemove(row.id)}
+              />
+            ) : (
+              <>
+                {ai.job ? (
+                  <AiVideoProgress job={ai.job} working={ai.working} saving={ai.saving} elapsedSec={ai.elapsedSec} onNew={newOne} />
+                ) : (
+                  <AiVideoForm ai={ai} onPromptLayout={(y) => (promptY.current = y)} />
+                )}
+                {/* Form açıkken hata alttaki sabit alanda (AiVideoCostBar); ilerleme görünümünde o alan yok. */}
+                {ai.job && ai.error ? <Text style={styles.error}>{ai.error}</Text> : null}
+                <AiVideoRecentList
+                  rows={others}
+                  statusLabel={ai.statusLabel}
+                  onOpen={onOpen}
+                  onRemove={(id) => void onRemove(id)}
+                  onClear={() => setConfirmClear(true)}
+                />
+              </>
+            )}
+          </ScrollView>
+          {!row && !ai.job ? (
+            <View style={[styles.footer, { paddingBottom: keyboard ? 12 : sheetBottomPadding(bottomInset) }]}>
+              {/* 2026-11-29: kural notu beyan bloğunda (ek varken); onay kutusu yalnız sesi kapsıyor, yüz kısmı burada kalır. */}
+              {ai.refs.items.length > 0 ? <Text style={styles.rule}>{t('mobile.aiVideoRefs.rule')}</Text> : null}
+              {ai.needsVoiceConsent ? (
+                <AiVideoVoiceConsent checked={ai.voiceConsent} onToggle={() => ai.setVoiceConsent(!ai.voiceConsent)} />
+              ) : null}
+              <AiVideoCostBar
+                durationS={form.durationS}
+                estimateCredits={form.estimateCredits}
+                estimating={form.estimating}
+                estimateFailed={form.estimateFailed}
+                canSubmit={canSubmit}
+                inProgress={ai.inProgress}
+                hasVideo={ai.refs.items.some((i) => i.kind === 'video')}
+                busy={ai.busy}
+                error={ai.error}
+                locked={ai.locked}
+                unverified={unverified}
+                welcomeCredits={welcomeCredits}
+                grant={form.options?.grant ?? null}
+                onSubmit={() => void ai.submit()}
+              />
+            </View>
+          ) : (
+            <View style={{ height: keyboard ? 12 : sheetBottomPadding(bottomInset) }} />
+          )}
+        </View>
+        {picking ? (
+          <AiVideoTargetPicker
+            sending={sendingTo}
+            error={pickError}
+            keyboardVisible={keyboard}
+            onSend={(target) => void sendToTarget(target.id)}
+            onClose={() => {
+              setPicking(false);
+              setPickError('');
+            }}
+          />
+        ) : null}
+        {confirmClear ? (
+          <ConfirmDialog
+            title={t('aiVideo.clearTitle')}
+            message={t('aiVideo.clearConfirm')}
+            confirmLabel={t('aiVideo.clearAll')}
+            onConfirm={() => void onClear()}
+            onCancel={() => setConfirmClear(false)}
+          />
+        ) : null}
       </View>
-      {picking ? (
-        <AiVideoTargetPicker
-          sending={sendingTo}
-          error={pickError}
-          onSend={(target) => void sendToTarget(target.id)}
-          onClose={() => {
-            setPicking(false);
-            setPickError('');
-          }}
-        />
-      ) : null}
-      {confirmClear ? (
-        <ConfirmDialog
-          title={t('aiVideo.clearTitle')}
-          message={t('aiVideo.clearConfirm')}
-          confirmLabel={t('aiVideo.clearAll')}
-          onConfirm={() => void onClear()}
-          onCancel={() => setConfirmClear(false)}
-        />
-      ) : null}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: theme.colors.bgOverlay, justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: theme.colors.bgOverlay },
+  content: { flex: 1, justifyContent: 'flex-end' },
   tap: { flex: 1 },
   sheet: {
     // Klavye alanı daraltınca sayfa da küçülür; yoksa üstü ekrandan taşar (istem yarım kalıyordu).
