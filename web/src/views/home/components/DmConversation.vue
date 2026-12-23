@@ -38,6 +38,7 @@ import E2eeLockIcon from '@/components/shared/E2eeLockIcon.vue'
 import SafetyCodeModal from '@/components/shared/SafetyCodeModal.vue'
 import E2eeIntroBox from '@/components/shared/E2eeIntroBox.vue'
 import E2eeWarningBanner from '@/components/shared/E2eeWarningBanner.vue'
+import { useReadWhenActive } from '@/composables/useReadWhenActive'
 import { useE2eeChannelView } from '@/composables/useE2eeChannelView'
 import { useE2eeStore } from '@/stores/e2ee'
 import { useE2eeNoticesStore } from '@/stores/e2eeNotices'
@@ -427,6 +428,12 @@ watch([() => e2eeView.encrypted.value, () => backupStore.state], ([enc]) => { if
 // E5a §4.4-3: geri yükleme bitince açık sohbet mesajları yeniden yüklenir (yeniden hidrate, yeni kayıtlarla).
 watch(() => backupStore.restoreTick, () => { void messagesStore.fetchMessages(props.channel.id) })
 
+// Okundu yalnız pencere aktifken yazılır; tepside/arkadayken gelen mesaj, pencereye dönünce okundu olur.
+const { requestRead } = useReadWhenActive(
+  () => props.channel.id,
+  (id) => { dmStore.markRead(id).catch(() => {}) },
+)
+
 watch(
   () => props.channel.id,
   async (id, oldId) => {
@@ -450,7 +457,7 @@ watch(
     void noticesStore.load(id) // E2 §3.3: yerel depodan "yeni cihaz eklendi" satırları
     await messagesStore.fetchMessages(id)
     void e2eeStore.syncChannel(id) // E1: mesajlar çözüldükten SONRA commit senkronu (sıra önemli); eski grupta no-op
-    await dmStore.markRead(id) // eski grupta store'da no-op
+    requestRead() // eski grupta store'da no-op
     // REV-11: bu kanalda devam eden çağrı var mı (snapshot) → "Sese Katıl" göster.
     // Ayrıca canlı presence'a abone ol → biri çıkınca voice.participant_left ile liste
     // güncellenir ("Sese katıl" takılı kalmaz). Guild'de VoiceParticipantList yapar; DM'de burada.
@@ -474,18 +481,19 @@ watch(
 // olarak bu). Tetikleyici son mesajın kimliği — uzunluk değil, çünkü eski mesaj yükleme (scroll
 // ile geçmişe gitme) de uzunluğu artırıyor ve o bir okuma olayı değil.
 //
-// Kendi mesajım tetiklemez (zaten okumuş sayılıyorum) ve sekme arkadaysa çağrılmaz: arka planda
-// okunmuş saymak, karşı tarafa yalan söylemek olurdu.
+// Kendi mesajım tetiklemez (zaten okumuş sayılıyorum). Pencere aktif değilse istek bekletilir
+// (`useReadWhenActive`): arka planda okunmuş saymak, karşı tarafa yalan söylemek olurdu.
 watch(
   () => messages.value[messages.value.length - 1]?.id,
   (lastId) => {
     if (!lastId) return
     const last = messages.value[messages.value.length - 1]
     if (!last || isMine(last) || isDeparted.value) return
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-    dmStore.markRead(props.channel.id).catch(() => {})
+    requestRead()
   },
 )
+// Pencere arkadayken gelen tepki de dönünce okunur (aktifken depo kendisi okundu yazar).
+watch(() => props.channel.lastReaction, (reaction) => { if (reaction) requestRead() })
 
 // REV-11: bu kanalda (1-1/grup) başkaları seste mi → ring yerine doğrudan "Sese Katıl"
 const hasOngoingCall = computed(() => voiceStore.participantsFor(props.channel.id).length > 0)

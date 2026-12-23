@@ -2,6 +2,7 @@ import { computed, watch, type Ref } from 'vue'
 import { useIdle, useDocumentVisibility } from '@vueuse/core'
 import { usePresenceStore } from '@/stores/presence'
 import { useSocket, sendClientActivity } from '@/composables/useSocket'
+import { setWindowActive } from '@/utils/activeDevice'
 
 /** Hareketsizlik eşiği: bu süre etkileşim olmazsa "Boşta"ya düş. */
 const IDLE_TIMEOUT_MS = 5 * 60_000 // 5 dk
@@ -15,7 +16,14 @@ const IDLE_TIMEOUT_MS = 5 * 60_000 // 5 dk
 export function useClientActivitySync(idle: Ref<boolean>) {
   const visibility = useDocumentVisibility()
   const clientActive = computed(() => visibility.value === 'visible' && !idle.value)
-  watch(clientActive, (active) => sendClientActivity(active), { immediate: true })
+  watch(
+    clientActive,
+    (active) => {
+      sendClientActivity(active)
+      setWindowActive(active)
+    },
+    { immediate: true },
+  )
   return clientActive
 }
 

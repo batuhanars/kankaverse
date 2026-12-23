@@ -20,6 +20,13 @@ export function osNotificationsSuppressed(): boolean {
   return mobileForeground.value
 }
 
+/** Bu pencere aktif mi: görünür VE başında biri var (`useClientActivitySync` yazar, sunucuya giden değerle aynı). */
+export const windowActive = ref(false)
+
+export function setWindowActive(active: boolean): void {
+  windowActive.value = active
+}
+
 const openByChannel = new Map<string, Set<Notification>>()
 
 /** Çizilmiş bir OS bildirimini kanal kimliğiyle izler; kapanınca (kullanıcı ya da sistem) kaydı düşer. */

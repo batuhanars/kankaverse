@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { dmApi } from '@/api/dm'
 import { useAuthStore } from '@/stores/auth'
-import { clearToastBuffer } from '@/utils/activeDevice'
+import { clearToastBuffer, windowActive } from '@/utils/activeDevice'
 import type {
   DmChannelDto,
   DmLastReactionDto,
@@ -169,7 +169,7 @@ export const useDmStore = defineStore('dm', () => {
    * C46 §4b — WS `dm.reaction`: mesajıma tepki geldi / tepki geri alındı. Süzgeç SUNUCUDA
    * (aktör, engel, sessiz kanal, tekrar); burada ikinci bir kural yok. Sıralama DEĞİŞMEZ.
    * - null: yalnız göstergeyi temizle, `unread` değişmez (yenilemede sunucu doğrusunu söyler).
-   * - açık sohbet: göstergeyi yazma, mevcut okundu çağrısı git (satır okunmuş kalır).
+   * - açık sohbet ve pencere aktif: göstergeyi yazma, mevcut okundu çağrısı git (satır okunmuş kalır).
    */
   function applyReaction(channelId: string, lastReaction: DmLastReactionDto | null) {
     const ch = channels.value.find((c) => c.id === channelId)
@@ -178,7 +178,7 @@ export const useDmStore = defineStore('dm', () => {
       ch.lastReaction = null
       return
     }
-    if (channelId === activeDmChannelId.value) {
+    if (channelId === activeDmChannelId.value && windowActive.value) {
       markRead(channelId).catch(() => {})
       return
     }

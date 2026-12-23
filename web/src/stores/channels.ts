@@ -196,6 +196,12 @@ export const useChannelsStore = defineStore('channels', () => {
     return resolvedGuildId
   }
 
+  /** Ekranda açık kanala gelen mesaj okundu: sayaç zaten artmadı, kanal listesi yeniden çekilmez. */
+  async function markOpenChannelRead(channelId: string, guildId: string): Promise<void> {
+    applyChannelReadLocal(channelId, guildId)
+    await channelsApi.markRead(channelId).catch(() => {}) // okundu işaretleme kritik değil
+  }
+
   /** Kanalı okundu işaretle: POST /channels/:id/read → optimistik 0 + sunucudan otoritatif tazele */
   async function markChannelRead(channelId: string, guildId?: string): Promise<void> {
     const resolvedGuildId = applyChannelReadLocal(channelId, guildId)
@@ -372,6 +378,7 @@ export const useChannelsStore = defineStore('channels', () => {
     assignChannelCategory,
     setActiveChannel,
     markChannelRead,
+    markOpenChannelRead,
     markAllRead,
     applyChannelReadLocal,
     applyAllReadLocal,

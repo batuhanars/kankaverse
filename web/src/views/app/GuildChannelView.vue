@@ -9,7 +9,10 @@ import { useAuthStore } from '@/stores/auth'
 import { useGuildsStore } from '@/stores/guilds'
 import { useChannelsStore } from '@/stores/channels'
 import { useDmStore } from '@/stores/dm'
+import { useMessagesStore } from '@/stores/messages'
 import { useSocket } from '@/composables/useSocket'
+import { useReadWhenActive } from '@/composables/useReadWhenActive'
+import { windowActive } from '@/utils/activeDevice'
 import { consumeResume, forgetChannel, saveTextChannel, saveVoiceScreen } from '@/lib/resumeLastScreen'
 import GuildTopBar from './components/GuildTopBar.vue'
 import TextChannelView from './components/TextChannelView.vue'
@@ -22,11 +25,20 @@ const authStore = useAuthStore()
 const guildsStore = useGuildsStore()
 const channelsStore = useChannelsStore()
 const dmStore = useDmStore()
+const messagesStore = useMessagesStore()
 const { joinChannel, leaveChannel } = useSocket()
 
 // Kanal türü VERİdir (channel.type), URL değil → RouterView değil, veri-sürümlü <component :is>
 const channelComponent = computed(() =>
   channelsStore.activeChannel()?.type === 'GUILD_VOICE' ? VoiceRoomView : TextChannelView,
+)
+
+/** Kalabalık kanalda her mesaja ayrı okundu isteği gitmesin. */
+const LIVE_READ_DELAY_MS = 1_000
+const { requestRead } = useReadWhenActive(
+  () => props.channelId,
+  (id) => void channelsStore.markOpenChannelRead(id, props.guildId),
+  LIVE_READ_DELAY_MS,
 )
 
 async function sync(guildId: string, channelId: string) {
@@ -67,7 +79,9 @@ async function sync(guildId: string, channelId: string) {
   if (prev && prev !== channelId) leaveChannel(prev)
   channelsStore.setActiveChannel(channelId)
   await joinChannel(channelId)
-  await channelsStore.markChannelRead(channelId, guildId)
+  // Pencere aktif değilse (ör. tepside açılış) okundu yazılmaz, dönünce yazılır
+  if (windowActive.value) await channelsStore.markChannelRead(channelId, guildId)
+  else requestRead()
   recheckGuildUnread(guildId)
   dmStore.setActiveChannel(null)
   // C38 — yalnız erişilebilir metin kanalı kaydedilir; sesli kanal ASLA (o ortamın son metin kanalı kalır)
@@ -86,6 +100,15 @@ watch(
   () => [props.guildId, props.channelId] as const,
   ([g, c]) => sync(g, c),
   { immediate: true },
+)
+
+// Kanal açıkken gelen mesaj da okunur; yoksa telefondaki bildirimi kanal değiştirilene dek kalır.
+watch(
+  () => messagesStore.messagesForChannel(props.channelId).at(-1)?.id,
+  (lastId) => {
+    const last = messagesStore.messagesForChannel(props.channelId).at(-1)
+    if (lastId && last?.author.id !== authStore.user?.id) requestRead()
+  },
 )
 </script>
 
