@@ -2232,6 +2232,66 @@ describe('MessagesGateway arama sinyalleri (C53)', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 // C53 §2.5 - grup DM aramasi push'u
 // ═══════════════════════════════════════════════════════════════════════════════
+describe('MessagesGateway arama sinyali kimlik doğrulama bitmeden gelirse', () => {
+  const DM = 'dm-1';
+  const CALLER = 'u-caller';
+  const CALLEE = 'u-callee';
+
+  function connecting(session: unknown) {
+    let finishAuth: () => void = () => {};
+    prismaMock.session.findFirst.mockReturnValue(
+      new Promise((resolve) => (finishAuth = () => resolve(session))),
+    );
+    const socket = {
+      id: 's1',
+      data: {},
+      handshake: { auth: { token: 't', client: 'mobile' } },
+      join: jest.fn(),
+      emit: jest.fn(),
+      disconnect: jest.fn(),
+    } as any;
+    return { socket, finishAuth: () => finishAuth() };
+  }
+
+  beforeEach(() => {
+    resetMocks();
+    jwtMock.verify.mockReturnValue({ sub: CALLEE, sessionId: 'ses' });
+    prismaMock.user.findUnique.mockResolvedValue({ username: 'okan' });
+    prismaMock.channel.findUnique.mockResolvedValue({ type: 'DM' });
+    prismaMock.channelMember.findMany.mockResolvedValue([{ userId: CALLER }, { userId: CALLEE }]);
+  });
+
+  it.each([
+    ['handleCallAccept', 'voice.call_accepted'],
+    ['handleCallReject', 'voice.call_rejected'],
+  ] as const)('%s doğrulamayı bekler, sinyal kaybolmaz', async (handler, event) => {
+    const { socket, finishAuth } = connecting({ id: 'ses' });
+    const gateway = makeGateway();
+    const connected = gateway.handleConnection(socket);
+    const signal = gateway[handler](socket, { channelId: DM });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(emitToUserMock).not.toHaveBeenCalled();
+
+    finishAuth();
+    await Promise.all([connected, signal]);
+
+    expect(emitToUserMock).toHaveBeenCalledWith(CALLER, event, { channelId: DM });
+    expect(emitToUserMock).toHaveBeenCalledWith(CALLEE, 'voice.call_canceled', { channelId: DM });
+  });
+
+  it('oturum geçersizse bekleyen sinyal işlenmez, asılı da kalmaz', async () => {
+    const { socket, finishAuth } = connecting(null);
+    const gateway = makeGateway();
+    const connected = gateway.handleConnection(socket);
+    const signal = gateway.handleCallAccept(socket, { channelId: DM });
+    finishAuth();
+    await Promise.all([connected, signal]);
+
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(emitToUserMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('MessagesGateway grup arama push (C53 §2.5)', () => {
   let gateway: MessagesGateway;
   const CALLER = 'g-caller';

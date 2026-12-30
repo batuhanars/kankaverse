@@ -47,7 +47,13 @@ import {
 } from '../../e2ee/e2ee.constants';
 
 interface AuthSocket extends Socket {
-  data: { userId: string; sessionId: string; username?: string };
+  data: {
+    userId: string;
+    sessionId: string;
+    username?: string;
+    /** Kimlik doğrulama bitince (başarılı ya da değil) çözülür; bkz. handleConnection. */
+    authSettled?: Promise<void>;
+  };
 }
 
 // CORS origin, main.ts'teki RedisIoAdapter üzerinden config'ten okunur (FRONTEND_URL).
@@ -92,6 +98,10 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   async handleConnection(socket: AuthSocket) {
+    // Nest bu fonksiyonu BEKLEMEDEN mesaj dinleyicilerini bağlar. Kapalı uygulamadan kabul edilen aramada
+    // istemcinin tamponladığı sinyal, `userId` yazılmadan gelir ve üyelik kapısında sessizce düşerdi.
+    let settleAuth: () => void = () => {};
+    socket.data.authSettled = new Promise<void>((resolve) => (settleAuth = resolve));
     try {
       const token = socket.handshake.auth?.token as string;
       if (!token) throw new Error('Token eksik');
@@ -116,6 +126,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
       socket.data.username = user?.username ?? payload.sub;
 
       socket.join(`user:${payload.sub}`);
+      settleAuth();
 
       // C76: bağlantı türü + aktiflik kaydı. Eski istemci `client` göndermez → 'unknown' (bastırmaya katılmaz).
       const client = parseClientKind(socket.handshake.auth?.client);
@@ -154,6 +165,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     } catch {
       socket.emit('auth_error', { error: 'UNAUTHORIZED' });
       socket.disconnect(true);
+      settleAuth(); // userId boş kalır: bekleyen sinyal üyelik kapısından geçemez
     }
   }
 
@@ -536,6 +548,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     @ConnectedSocket() socket: AuthSocket,
     @MessageBody() payload: { channelId: string },
   ) {
+    await socket.data.authSettled;
     await this.callSignal.accept(payload.channelId, socket.data.userId);
     return { ok: true };
   }
@@ -545,6 +558,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     @ConnectedSocket() socket: AuthSocket,
     @MessageBody() payload: { channelId: string },
   ) {
+    await socket.data.authSettled;
     await this.callSignal.reject(payload.channelId, socket.data.userId);
     return { ok: true };
   }
@@ -554,6 +568,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     @ConnectedSocket() socket: AuthSocket,
     @MessageBody() payload: { channelId: string },
   ) {
+    await socket.data.authSettled;
     await this.callSignal.cancel(payload.channelId, socket.data.userId);
     return { ok: true };
   }
