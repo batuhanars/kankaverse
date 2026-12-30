@@ -214,3 +214,50 @@ describe('2026-12-12 liste sirasi', () => {
     expect(keys.slice(i, i + 3)).toEqual(['seedance-2.5', 'magi-2', 'minimax-h3']);
   });
 });
+
+describe('2026-12-30 Seedance 2.6, Muse Video 2, Kling 4.5', () => {
+  const refs = { image: ['https://a'], video: [], audio: [] };
+
+  it('Seedance 2.6: 2.5 ile ayni kurallar, 720p/1080p', () => {
+    const s26 = findModelSpec('seedance-2.6')!;
+    const s25 = findModelSpec('seedance-2.5')!;
+    expect(s26.resolutions).toEqual(['720p', '1080p']);
+    expect(s25.resolutions).toEqual(['480p', '720p']);
+    expect(s26.references).toEqual(s25.references);
+    expect(apiIdOf(s26, 'reference')).toBe('bytedance/seedance-2.6/reference-to-video');
+  });
+
+  it('Muse Video 2: gorsel ve ses referansi, video yok', () => {
+    const muse = findModelSpec('muse-video-2')!;
+    expect(muse.references!.max).toEqual({ image: 20, video: 0, audio: 5 });
+    expect(apiIdOf(muse, 'text')).toBe('meta/muse-video-2.0/text-to-video');
+    expect(
+      buildPikaBody(muse, {
+        prompt: '@Image1 @Audio1',
+        resolution: '720p',
+        durationS: 30,
+        aspectRatio: '21:9',
+        referenceUrls: { ...refs, audio: ['https://s'] },
+      }),
+    ).toEqual({
+      prompt: '@Image1 @Audio1',
+      resolution: '720p',
+      duration: 30,
+      aspect_ratio: '21:9',
+      image_urls: ['https://a'],
+      audio_urls: ['https://s'],
+    });
+  });
+
+  it('Kling 4.5: referans kendi ucuna, 480p ve en cok 44 sn', () => {
+    const kling = findModelSpec('kling-4.5')!;
+    expect(kling.durations.at(-1)).toBe(45);
+    expect(kling.references!.durations!.at(-1)).toBe(44);
+    expect(kling.references!.resolutions).toEqual(['480p']);
+    expect(apiIdOf(kling, 'image')).toBe('kling/kling-4.5-preview/image-to-video');
+    expect(apiIdOf(kling, 'reference')).toBe('kling/kling-4.5-preview/reference-to-video-pika');
+    expect(buildPikaBody(kling, { resolution: '1080p', durationS: 5, image: 'https://i' })).toEqual(
+      { resolution: '1080p', duration: 5, image_url: 'https://i' },
+    );
+  });
+});

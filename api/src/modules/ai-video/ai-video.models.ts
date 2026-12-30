@@ -36,6 +36,8 @@ export interface AiVideoReferenceSpec {
   tagFormat: string;
   /** 2026-11-22: referans kipinde izinli süreler (verilmezse modelin süreleri; Veo referansla yalnız 8 sn). */
   durations?: number[];
+  /** 2026-12-30: referans kipinde izinli çözünürlükler (verilmezse modelinkiler; Kling 4.5 referansla yalnız 480p). */
+  resolutions?: string[];
 }
 
 export interface AiVideoModelSpec {
@@ -148,6 +150,50 @@ function wan30Spec(key: string, label: string, apiBase: string): AiVideoModelSpe
   };
 }
 
+/**
+ * Seedance 2.5 ve 2.6: alanlar ve referans sınırları aynı, çözünürlükler farklı. 2.6 OpenAPI dosyasında yok,
+ * alanlar 2026-12-30'da teklif ucuyla sınandı. 4-30 sn (2026-12-12), arayüz 5'ten başlar.
+ */
+function seedanceSpec(
+  key: string,
+  label: string,
+  apiBase: string,
+  resolutions: string[],
+): AiVideoModelSpec {
+  const ratios = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'];
+  return {
+    key,
+    label,
+    apiBase,
+    durations: secondsRange(5, 30),
+    resolutions,
+    aspectField: 'ratio',
+    // Görselden üretimde oran sabit 'adaptive' (görselin oranı): alan gönderilmez.
+    aspectRatios: { text: ratios, image: [] },
+    durationField: 'duration',
+    imageField: 'image_url',
+    supportsImage: true,
+    imagePromptRequired: true,
+    audio: 'default',
+    fixed: { watermark: false },
+    // Seedance25ReferenceToVideoRequest: 30 görsel, 10 video (mp4/mov), 10 ses (wav/mp3); her biri 2-30 sn,
+    // tür toplamı en fazla 30 sn. İstemde `@Image1`, `@Video1`, `@Audio1`. Sınırlar sağlayıcınınki (sahip isteği).
+    references: {
+      apiFunction: 'reference-to-video',
+      fields: { image: 'image_urls', video: 'video_urls', audio: 'audio_urls' },
+      max: { image: 30, video: 10, audio: 10 },
+      videoTotalMaxS: 30,
+      videoMaxS: 30,
+      audioMaxS: 30,
+      audioTotalMaxS: 30,
+      minS: 2,
+      aspectRatios: ratios,
+      inputTypes: { video: ['video/mp4', 'video/quicktime'], audio: ['audio/mpeg', 'audio/wav'] },
+      tagFormat: '@{Kind}{n}',
+    },
+  };
+}
+
 export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
   {
     key: 'pika-2.5',
@@ -186,38 +232,9 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
     references: null,
   },
   // 2026-11-22: sesli modeller (Pika şemasında `native_audio`).
-  {
-    key: 'seedance-2.5',
-    label: 'Seedance 2.5',
-    apiBase: 'bytedance/seedance-2.5',
-    // 2026-12-12: sağlayıcı süreyi 4-30 sn'ye çıkardı (Seedance25*Request.duration); arayüz 5'ten başlar.
-    durations: secondsRange(5, 30),
-    resolutions: ['480p', '720p'],
-    aspectField: 'ratio',
-    // Görselden üretimde oran sabit 'adaptive' (görselin oranı): alan gönderilmez.
-    aspectRatios: { text: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], image: [] },
-    durationField: 'duration',
-    imageField: 'image_url',
-    supportsImage: true,
-    imagePromptRequired: true,
-    audio: 'default',
-    fixed: { watermark: false },
-    // Seedance25ReferenceToVideoRequest: 30 görsel, 10 video (mp4/mov), 10 ses (wav/mp3); her biri 2-30 sn,
-    // tür toplamı en fazla 30 sn. İstemde `@Image1`, `@Video1`, `@Audio1`. Sınırlar sağlayıcınınki (sahip isteği).
-    references: {
-      apiFunction: 'reference-to-video',
-      fields: { image: 'image_urls', video: 'video_urls', audio: 'audio_urls' },
-      max: { image: 30, video: 10, audio: 10 },
-      videoTotalMaxS: 30,
-      videoMaxS: 30,
-      audioMaxS: 30,
-      audioTotalMaxS: 30,
-      minS: 2,
-      aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
-      inputTypes: { video: ['video/mp4', 'video/quicktime'], audio: ['audio/mpeg', 'audio/wav'] },
-      tagFormat: '@{Kind}{n}',
-    },
-  },
+  // 4K verilmez: teklif 1080p'nin çok üstünde.
+  seedanceSpec('seedance-2.6', 'Seedance 2.6', 'bytedance/seedance-2.6', ['720p', '1080p']),
+  seedanceSpec('seedance-2.5', 'Seedance 2.5', 'bytedance/seedance-2.5', ['480p', '720p']),
   // 2026-12-12: Sand AI MAGI-2. OpenAPI dosyasında yok, katalogda var; alanlar teklif ucuyla sınandı
   // (gövde sıkı doğrulanıyor, fazla alan 400). 4-30 sn, yalnız 1080p, sesli (`generate_audio` varsayılan açık).
   // Görselden üretimde istem isteğe bağlı, oran da kabul ediliyor. Referans: 10 görsel, 5 video, 5 ses,
@@ -282,6 +299,40 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
       tagFormat: '{Kind} {n}',
     },
   },
+  // 2026-12-30: Meta Muse Video 2 (Muse*Request). 4-30 sn, yalnız 720p, sesli; istem her kipte zorunlu.
+  // Referans: 20 görsel, 5 ses, yalnız ses de olur. Video ayrı bir uçta (video-to-video, girdi saniyesi de ücretli):
+  // verilmez. Ses süre sınırı şemada yok: 30 sn varsayım. Oran verilmezse sağlayıcı 16:9 üretir (görselde de).
+  {
+    key: 'muse-video-2',
+    label: 'Muse Video 2',
+    apiBase: 'meta/muse-video-2.0',
+    durations: secondsRange(5, 30),
+    resolutions: ['720p'],
+    aspectField: 'aspect_ratio',
+    aspectRatios: {
+      text: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+      image: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+    },
+    durationField: 'duration',
+    imageField: 'image_url',
+    supportsImage: true,
+    imagePromptRequired: true,
+    audio: 'always',
+    fixed: {},
+    references: {
+      apiFunction: 'reference-to-video',
+      fields: { image: 'image_urls', video: '', audio: 'audio_urls' },
+      max: { image: 20, video: 0, audio: 5 },
+      videoTotalMaxS: 0,
+      videoMaxS: 0,
+      audioMaxS: 30,
+      audioTotalMaxS: 5 * 30,
+      minS: 0,
+      aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+      inputTypes: { video: [] },
+      tagFormat: '@{Kind}{n}',
+    },
+  },
   {
     key: 'veo-3.1-fast',
     label: 'Veo 3.1 Fast',
@@ -311,6 +362,40 @@ export const AI_VIDEO_MODEL_TABLE: AiVideoModelSpec[] = [
       inputTypes: { video: [], audio: [] },
       tagFormat: '{Kind} {n}',
       durations: [8],
+    },
+  },
+  // 2026-12-30: Kling 4.5 (sağlayıcıda "Preview"). OpenAPI dosyasında yok; alanlar teklif ucuyla sınandı.
+  // 3-45 sn, 480p/1080p; görselden üretimde oran alanı yok, istem isteğe bağlı. Ses alanı yok ve katalog sesten
+  // söz etmiyor: 'default' (arayüz sessiz demez), canlıda bakılacak. Referans: yalnız 1-9 görsel, 480p, en çok
+  // 44 sn, üç oran. "-official" ucu video başında referans ızgarası gösterebildiği için "-pika" ucu seçildi.
+  {
+    key: 'kling-4.5',
+    label: 'Kling 4.5',
+    apiBase: 'kling/kling-4.5-preview',
+    durations: secondsRange(5, 45),
+    resolutions: ['480p', '1080p'],
+    aspectField: 'aspect_ratio',
+    aspectRatios: { text: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], image: [] },
+    durationField: 'duration',
+    imageField: 'image_url',
+    supportsImage: true,
+    imagePromptRequired: false,
+    audio: 'default',
+    fixed: {},
+    references: {
+      apiFunction: 'reference-to-video-pika',
+      fields: { image: 'image_urls', video: '', audio: '' },
+      max: { image: 9, video: 0, audio: 0 },
+      videoTotalMaxS: 0,
+      videoMaxS: 0,
+      audioMaxS: 0,
+      audioTotalMaxS: 0,
+      minS: 0,
+      aspectRatios: ['16:9', '9:16', '1:1'],
+      inputTypes: { video: [], audio: [] },
+      tagFormat: '@{Kind}{n}',
+      durations: secondsRange(5, 44),
+      resolutions: ['480p'],
     },
   },
   {

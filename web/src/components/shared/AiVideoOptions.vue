@@ -18,6 +18,8 @@ const props = defineProps<{
   aspectRatios: string[]
   /** Kipe göre süreler (referansta modelinkinden farklı olabilir). */
   durations: number[]
+  /** Kipe göre çözünürlükler (Kling 4.5 referansta yalnız 480p). */
+  resolutions: string[]
   withImage: boolean
   /** 2026-11-22: tek görselde ölçü seçmek görseli referansa çevirir (Seedance, Kling 4.0). */
   ratioMakesReference?: boolean
@@ -74,7 +76,7 @@ const segOff = 'bg-[var(--kv-bg-content)] text-[var(--kv-text-secondary)] hover:
       <span class="block text-[13px] font-medium mb-1" style="color: var(--kv-text-secondary);">{{ t('aiVideo.resolutionLabel') }}</span>
       <div class="flex flex-wrap gap-1.5" role="radiogroup" :aria-label="t('aiVideo.resolutionLabel')">
         <button
-          v-for="r in current.resolutions"
+          v-for="r in resolutions"
           :key="r"
           type="button"
           role="radio"

@@ -99,7 +99,7 @@ export function AiVideoAttachments({ refs, items, labels, thumbs, mode, error, d
             accessibilityRole="button"
             accessibilityState={{ disabled: mediaFull }}
           >
-            <Text style={styles.ghostText}>{t('mobile.aiVideoRefs.addMedia')}</Text>
+            <Text style={styles.ghostText}>{t(refs.max.video > 0 ? 'mobile.aiVideoRefs.addMedia' : 'mobile.aiVideoRefs.addImage')}</Text>
             {mediaFull ? <Text style={styles.hint}>{t('mobile.aiVideoRefs.errors.full')}</Text> : null}
           </Pressable>
           {/* Ses referansı almayan modelde (Kling 4.0) seçenek yok. */}

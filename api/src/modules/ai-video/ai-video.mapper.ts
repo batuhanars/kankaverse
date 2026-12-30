@@ -46,6 +46,7 @@ export const toReferencesOption = (r: AiVideoReferenceSpec | null) =>
     minS: r.minS,
     /** null = modelin süreleri geçerli. */
     durations: r.durations ?? null,
+    resolutions: r.resolutions ?? null,
     aspectRatios: r.aspectRatios,
     /** 2026-11-28: en az bir görsel/video şart (yalnız ses verilemez). */
     requiresVisual: r.requiresVisual === true,

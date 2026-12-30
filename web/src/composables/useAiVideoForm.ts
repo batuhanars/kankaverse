@@ -70,12 +70,19 @@ export function useAiVideoForm(
       current.value?.durations ||
       [],
   )
+  /** 2026-12-30: referans kipinin kendi çözünürlükleri olabilir (Kling 4.5 referansla yalnız 480p). */
+  const resolutions = computed(
+    () =>
+      (effectiveKinds.value && current.value?.references?.resolutions) ||
+      current.value?.resolutions ||
+      [],
+  )
 
   function pickModel(key: string) {
     model.value = key
     const m = current.value
     if (!m) return
-    if (!m.resolutions.includes(resolution.value)) resolution.value = m.resolutions[0]
+    if (!resolutions.value.includes(resolution.value)) resolution.value = resolutions.value[0]
     if (!durations.value.includes(durationS.value)) durationS.value = durations.value[0]
     resetAspectIfInvalid()
   }
@@ -134,6 +141,9 @@ export function useAiVideoForm(
   watch(durations, (list) => {
     if (list.length && !list.includes(durationS.value)) durationS.value = list[0]
   })
+  watch(resolutions, (list) => {
+    if (list.length && !list.includes(resolution.value)) resolution.value = list[0]
+  })
   watch(
     [
       model,
@@ -170,6 +180,7 @@ export function useAiVideoForm(
     asReference,
     needsVisual,
     durations,
+    resolutions,
     current,
     estimateCredits,
     estimating,

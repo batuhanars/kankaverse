@@ -276,6 +276,7 @@ async function onPickTarget(channelId: string) {
           :aspect-ratio="form.aspectRatio.value"
           :aspect-ratios="form.aspectRatios.value"
           :durations="form.durations.value"
+          :resolutions="form.resolutions.value"
           :with-image="ai.withImage.value"
           :ratio-makes-reference="form.ratioMakesReference.value"
           @update:model="form.pickModel"

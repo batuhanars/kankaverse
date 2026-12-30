@@ -69,7 +69,7 @@ function Options({ ai }: { ai: ReturnType<typeof useAiVideo> }) {
         <>
           <Segmented
             label={t('aiVideo.resolutionLabel')}
-            options={form.current.resolutions.map((r) => ({ value: r, text: r }))}
+            options={form.resolutions.map((r) => ({ value: r, text: r }))}
             value={form.resolution}
             onChange={form.setResolution}
           />

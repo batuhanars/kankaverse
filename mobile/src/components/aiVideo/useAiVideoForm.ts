@@ -37,6 +37,9 @@ export function useAiVideoForm(kinds: AiVideoRefKind[], locked = false) {
   // 2026-11-22: referans kipinin kendi süreleri olabilir (Veo referansla yalnız 8 sn).
   const durations = (mode === 'reference' && current?.references?.durations) || current?.durations || [];
   const durationsKey = durations.join(',');
+  // 2026-12-30: referans kipinin kendi çözünürlükleri olabilir (Kling 4.5 referansla yalnız 480p).
+  const resolutions = (mode === 'reference' && current?.references?.resolutions) || current?.resolutions || [];
+  const resolutionsKey = resolutions.join(',');
   // Liste sunucudan; model ya da görsel durumu değişince ve seçili ölçü listede yoksa Otomatik'e döner.
   // C42: referans kipinde liste omni ölçüleridir (`references.aspectRatios`).
   const aspectRatios =
@@ -84,6 +87,11 @@ export function useAiVideoForm(kinds: AiVideoRefKind[], locked = false) {
     if (list.length) setDurationS((d) => (list.includes(d) ? d : list[0]));
   }, [durationsKey]);
 
+  useEffect(() => {
+    const list = resolutionsKey.split(',').filter(Boolean);
+    if (list.length) setResolution((r) => (list.includes(r) ? r : list[0]));
+  }, [resolutionsKey]);
+
   const ratiosKey = aspectRatios.join(',');
   useEffect(() => {
     setAspectRatio((a) => (a && !ratiosKey.split(',').includes(a) ? '' : a));
@@ -128,6 +136,7 @@ export function useAiVideoForm(kinds: AiVideoRefKind[], locked = false) {
     ratioMakesReference,
     needsVisual,
     durations,
+    resolutions,
     model,
     resolution,
     durationS,

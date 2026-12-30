@@ -395,9 +395,11 @@ export class AiVideoService {
     const ratios = mode === 'reference' ? spec?.references?.aspectRatios : spec?.aspectRatios[mode];
     const ratioOk = o.aspectRatio === undefined || ratios?.includes(o.aspectRatio) === true;
     const durations = (mode === 'reference' && spec?.references?.durations) || spec?.durations;
+    const resolutions =
+      (mode === 'reference' && spec?.references?.resolutions) || spec?.resolutions;
     if (
       !spec ||
-      !spec.resolutions.includes(o.resolution) ||
+      !resolutions!.includes(o.resolution) ||
       !durations!.includes(o.durationS) ||
       (mode === 'reference' && !spec.references) ||
       (mode === 'image' && !spec.supportsImage) ||

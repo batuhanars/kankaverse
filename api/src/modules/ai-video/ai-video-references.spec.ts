@@ -471,6 +471,7 @@ describe('GET /ai-video/options references (C42 §1.7)', () => {
     const res = await s.service.options('u1');
     expect(res.models.find((m) => m.key === 'pika-2.5')!.references).toBeNull();
     expect(res.models.find((m) => m.key === 'wan-3.0')!.references).toEqual({
+      resolutions: null,
       max: { image: 10, video: 5, audio: 5 },
       videoTotalMaxS: 15,
       videoMaxS: 15,
@@ -738,5 +739,34 @@ describe('Veo 3.1 Fast referans kipi', () => {
       durations: [8],
     });
     expect(res.models.find((m) => m.key === 'wan-3.0')!.references!.durations).toBeNull();
+  });
+});
+
+describe('Kling 4.5 referans cozunurlugu', () => {
+  const est = (over: Record<string, unknown>) =>
+    ({ model: 'kling-4.5', resolution: '1080p', durationS: 5, ...over }) as any;
+
+  it('1080p metinden gecerli, gorsel referansla 400', async () => {
+    const s = setup(['kling-4.5']);
+    await s.service.estimate(est({}));
+    expect(s.pika.quote).toHaveBeenCalledTimes(1);
+    const body = {
+      model: 'kling-4.5',
+      durationS: 5,
+      prompt: 'x',
+      references: [{ kind: 'image' as const, key: key(0, 'png') }],
+    };
+    await expect(s.service.create('u1', { ...body, resolution: '1080p' })).rejects.toMatchObject({
+      response: { error: 'AI_VIDEO_INVALID_OPTION' },
+    });
+    await s.service.create('u1', { ...body, resolution: '480p' });
+    expect(s.pika.submit.mock.calls[0][0]).toBe('kling/kling-4.5-preview/reference-to-video-pika');
+  });
+
+  it('options: referans cozunurlukleri doner, digerlerinde null', async () => {
+    const res = await setup(['kling-4.5', 'wan-3.0']).service.options('u1');
+    const of = (k: string) => res.models.find((m) => m.key === k)!.references!.resolutions;
+    expect(of('kling-4.5')).toEqual(['480p']);
+    expect(of('wan-3.0')).toBeNull();
   });
 });

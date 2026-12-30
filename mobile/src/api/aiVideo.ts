@@ -39,6 +39,8 @@ export interface AiVideoReferencesOption {
   minS: number;
   /** 2026-11-22: referans kipinin süreleri (null = modelin süreleri; Veo [8]). */
   durations: number[] | null;
+  /** 2026-12-30: referans kipinin çözünürlükleri (null/yok = modelinkiler; Kling 4.5 yalnız 480p). */
+  resolutions?: string[] | null;
   aspectRatios: string[];
   /** 2026-11-28: en az bir görsel/video şart (yalnız ses verilemez, H3 Flex). */
   requiresVisual: boolean;

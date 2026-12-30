@@ -189,3 +189,14 @@ hepsi model tablosundan gelir, servis model adına göre dallanmaz:
 - `references.durations` (null = modelin süreleri): referans kipinde izinli süreler; istemci süre listesini buna göre daraltır.
 - Görselden üretim ucu olmayan modelde (`supportsImage: false`) tek görsel de `references` olarak gönderilir; kip kuralı (§0) model bilgisini alır.
 - Ürün kuralı (sahip, 2026-11-22): listelenen her model metinden ve görsel/video/ses ekinden üretebilmeli; yalnız görselden üreten model (Veo 3.1 Lite gibi) eklenmez.
+
+## Ek 2026-12-30: Seedance 2.6, Muse Video 2, Kling 4.5
+
+- `references.resolutions` (null = modelin çözünürlükleri): referans kipinde izinli çözünürlükler; istemci listeyi buna göre
+  daraltır, sunucu dışındakini 400 `AI_VIDEO_INVALID_OPTION` ile reddeder. Eklemeli alan, eski istemci yok sayar.
+
+| Model | Çözünürlük / süre | Referans ucu | Görsel / video / ses |
+|---|---|---|---|
+| Seedance 2.6 | 720p, 1080p / 5-30 sn | `reference-to-video` (2.5 ile aynı kurallar) | 30 / 10 / 10 |
+| Muse Video 2 | 720p / 5-30 sn | `reference-to-video` | 20 / 0 / 5 |
+| Kling 4.5 (Preview) | 480p, 1080p / 5-45 sn | `reference-to-video-pika`, yalnız 480p, 5-44 sn, 3 oran | 9 / 0 / 0 |
