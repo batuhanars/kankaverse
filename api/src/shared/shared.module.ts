@@ -13,6 +13,7 @@ import { GuildJoinService } from './guild-join/guild-join.service';
 import { ImageUploadService } from './media/image-upload.service';
 import { AnimatedMediaService } from './media/animated-media.service';
 import { PushService } from './push/push.service';
+import { PushReceiptsJob } from './push/push-receipts.job';
 import { GamesService } from './games/games.service';
 import { GameIconService } from './games/game-icon.service';
 import { AudioNormalizeService } from './media/audio-normalize.service';
@@ -42,6 +43,7 @@ import { ClientActivityService } from './client-activity/client-activity.service
     RedisService,
     CallSignalService,
     ClientActivityService,
+    PushReceiptsJob,
   ],
   exports: [
     EmailService,

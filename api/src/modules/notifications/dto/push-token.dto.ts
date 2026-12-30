@@ -1,4 +1,12 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 // Expo push token biçimi: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" — sözleşme §2.2.
@@ -34,4 +42,20 @@ export class CreatePushTokenDto {
   @IsOptional()
   @IsIn([1, 2], { message: 'Geçersiz push biçimi.' })
   format?: 1 | 2;
+
+  @ApiPropertyOptional({
+    description:
+      'Cihaz `renew` yanıtı üzerine FCM anahtarını yeniledi; bekleyen eski makbuz düşer.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  renewed?: boolean;
+}
+
+/** POST /notifications/push-tokens yanıtı. */
+export class PushTokenRegistrationDto {
+  @ApiProperty({
+    description: 'true: FCM bu anahtarı reddetti, cihaz yenisini alıp tekrar kaydolmalı.',
+  })
+  renew: boolean;
 }

@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
@@ -6,6 +7,12 @@ import { router } from 'expo-router';
 import { notificationsApi } from '@/api/notifications';
 import { resolveAiVideoId, resolvePushTarget } from '@/utils/pushNavigation';
 import { isChannelRinging } from '@/notifications/incomingCall';
+import {
+  createPushRegistrar,
+  TOKEN_TIMEOUT_MS,
+  WARN_AFTER_FAILURES,
+  withTimeout,
+} from '@/notifications/pushRegistrar';
 import { useGatedConversationTap, useGatedNotificationResponder } from '@/notifications/responseGate';
 import {
   dismissConversationNotification,
@@ -275,11 +282,6 @@ Notifications.setNotificationHandler({
   },
 });
 
-// Son başarıyla alınan/kaydedilen token — çıkışta DELETE'e taşınır (§3: "Çıkışta DELETE çağrılır").
-// Modül seviyesinde tutulur (auth store deseniyle aynı gerekçe: `stores/auth.ts` `bootstrapPromise`
-// yorumuna bkz. — render'a bağlı olmaması gerekiyor, store state'i olmasına gerek yok).
-let registeredToken: string | null = null;
-
 async function readExpoPushToken(): Promise<string | null> {
   // Emülatörde/simülatörde push token alınamaz — contract §3 "sessizce geç, uygulama çalışsın".
   if (!Device.isDevice) return null;
@@ -340,46 +342,58 @@ async function readExpoPushToken(): Promise<string | null> {
   const projectId = Constants.expoConfig?.extra?.eas?.projectId;
   if (typeof projectId !== 'string' || projectId.length === 0) return null;
 
-  const token = await Notifications.getExpoPushTokenAsync({ projectId });
+  // Süre sınırı yalnız burada: izin penceresinde bekleyen kullanıcı zaman aşımına uğramasın.
+  const token = await withTimeout(Notifications.getExpoPushTokenAsync({ projectId }), TOKEN_TIMEOUT_MS);
   return token.data;
 }
 
-/** Token al + sunucuya kaydet. Her adım sessiz hata yutar (§2.3 ilkesiyle aynı ruh: bildirim
- *  altyapısı ana akışı ASLA bloke etmez) — izin yoksa/ağ hatasıysa uygulama normal çalışmaya devam eder. */
-export async function syncPushToken(): Promise<void> {
-  try {
-    const token = await readExpoPushToken();
-    if (!token) return;
-    registeredToken = token;
-    await notificationsApi.registerPushToken({
-      token,
-      platform: Platform.OS === 'ios' ? 'ios' : 'android',
-      deviceName: Device.deviceName ?? undefined,
-      // C50: yerel sohbet bildirimi modülü yüklüyse sunucu veri-yalnız (v2) push yollayabilir.
-      format: isConversationNotificationAvailable ? 2 : 1,
-    });
-  } catch {
-    // sessiz — bkz. yukarıdaki not
-  }
+async function sendTokenToServer(token: string, renewed: boolean): Promise<{ renew: boolean }> {
+  const result = await notificationsApi.registerPushToken({
+    token,
+    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    deviceName: Device.deviceName ?? undefined,
+    // C50: yerel sohbet bildirimi modülü yüklüyse sunucu veri-yalnız (v2) push yollayabilir.
+    format: isConversationNotificationAvailable ? 2 : 1,
+    ...(renewed && { renewed }),
+  });
+  return { renew: result?.renew === true };
+}
+
+const registrar = createPushRegistrar({
+  readToken: readExpoPushToken,
+  sendToken: sendTokenToServer,
+  dropToken: () => withTimeout(Notifications.unregisterForNotificationsAsync(), TOKEN_TIMEOUT_MS),
+  isForeground: () => AppState.currentState === 'active',
+  // Cihaz günlüğünden (logcat) teşhis için; anahtarın kendisi yazılmaz.
+  log: (stage, error) =>
+    console.warn(`[push] kayıt başarısız (${stage}):`, error instanceof Error ? error.message : typeof error),
+});
+
+/** Anahtar al + sunucuya kaydet. Hata fırlatmaz: bildirim altyapısı ana akışı bloke etmez; yeniden deneme ve
+ *  uyarı durumu `pushRegistrar.ts`te. */
+export const syncPushToken = registrar.sync;
+
+/** Oturum kapsamı bitti (çıkış uçuna uğramadan da): bekleyen yeniden deneme düşer. */
+export function stopPushSync(): void {
+  registrar.reset();
 }
 
 /**
- * 🔴 Push kaydı yapıldı mı (sahip cihaz turu 2026-08-11). `syncPushToken` YALNIZ uygulama
- * açılışında çalışıyordu; açılışta bildirim izni yoksa token hiç alınmıyor ve kimse yeniden
- * denemiyordu. Kullanıcı sonradan sistem ayarlarından izin verince (ki bildirimler sekmesindeki
- * uyarı şeridi tam olarak oraya yönlendiriyor) şerit kayboluyor, kullanıcı düzeldi sanıyor ama
- * push ÖLÜ kalıyordu. Arama bildirimi çalışmaya devam ettiği için kusur daha da gizleniyordu:
- * o bildirim uygulama içinde üretiliyor, sunucu push'una hiç ihtiyaç duymuyor.
+ * Ön plana dönüşte sorulur: kayıt yoksa (izin sonradan ayarlardan açılmış olabilir, sahip cihaz turu 2026-08-11)
+ * ya da eskidiyse true.
  */
-export function isPushTokenRegistered(): boolean {
-  return registeredToken !== null;
+export const needsPushSync = registrar.needsSync;
+
+/** Bildirimler ekranındaki uyarı: izin açık ama cihaz push'a kaydolamıyor. */
+export function usePushRegistrationIssue(): { failing: boolean; busy: boolean } {
+  const state = useSyncExternalStore(registrar.subscribe, registrar.getState);
+  return { failing: state.failures >= WARN_AFTER_FAILURES, busy: state.busy };
 }
 
 /** Çıkışta çağrılır (contract §3 "Çıkışta DELETE çağrılır — yoksa cihazı bırakan kullanıcının
  *  bildirimleri gelmeye devam eder"). Token hiç alınmadıysa no-op. */
 export async function clearPushToken(): Promise<void> {
-  const token = registeredToken;
-  registeredToken = null;
+  const token = registrar.reset();
   if (!token) return;
   try {
     await notificationsApi.deletePushToken(token);

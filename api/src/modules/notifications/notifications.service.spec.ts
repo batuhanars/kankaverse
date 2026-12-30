@@ -981,7 +981,28 @@ describe('NotificationsService', () => {
           format: 1,
           tokenFamily: 'fam-1',
           lastUsedAt: expect.any(Date),
+          invalidatedAt: null,
         },
+      });
+    });
+
+    it('ölü işaretli anahtarda renew döner; yenilenen kayıtta dönmez ve eski bilet düşer', async () => {
+      prismaMock.pushToken.upsert.mockResolvedValue({});
+      prismaMock.pushToken.findUnique.mockResolvedValue({ invalidatedAt: new Date() });
+      const dto = { token: 'ExponentPushToken[abc]', platform: 'android' as const };
+
+      await expect(service.registerPushToken(USER_ID, 'fam-1', dto)).resolves.toEqual({
+        renew: true,
+      });
+      expect(prismaMock.pushToken.upsert.mock.calls[0][0].update).not.toHaveProperty(
+        'receiptTicketId',
+      );
+      await expect(
+        service.registerPushToken(USER_ID, 'fam-1', { ...dto, renewed: true }),
+      ).resolves.toEqual({ renew: false });
+      expect(prismaMock.pushToken.upsert.mock.calls[1][0].update).toMatchObject({
+        invalidatedAt: null,
+        receiptTicketId: null,
       });
     });
 

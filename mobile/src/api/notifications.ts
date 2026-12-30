@@ -105,6 +105,8 @@ export interface RegisterPushTokenBody {
   deviceName?: string;
   /** C50: 2 = cihaz veri-yalnız mesaj push'u (v2) çizebilir. Verilmezse sunucu 1 sayar. */
   format?: 1 | 2;
+  /** Sunucunun `renew` yanıtı üzerine FCM anahtarı yenilendi. */
+  renewed?: boolean;
 }
 
 export const notificationsApi = {
@@ -141,8 +143,8 @@ export const notificationsApi = {
     return res.data;
   },
   /** Upsert (token unique; userId çağırandan taşınır — bkz. contract §2.1 T&S notu). */
-  async registerPushToken(body: RegisterPushTokenBody): Promise<null> {
-    const res = await http.post<null>('/notifications/push-tokens', body);
+  async registerPushToken(body: RegisterPushTokenBody): Promise<{ renew: boolean } | null> {
+    const res = await http.post<{ renew: boolean } | null>('/notifications/push-tokens', body);
     return res.data;
   },
   /** Yalnız kendi token'ını siler; başkasınınki/yok → 404 (sessizce yutulur, bkz. notifications/push.ts). */

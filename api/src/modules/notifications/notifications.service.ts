@@ -12,7 +12,7 @@ import {
 } from '../../shared/push/push-v2';
 import { CreateNotificationData, NotificationDto } from './dto/notification.dto';
 import { NotificationPrefDto, SetNotificationPrefDto } from './dto/notification-pref.dto';
-import { CreatePushTokenDto } from './dto/push-token.dto';
+import { CreatePushTokenDto, PushTokenRegistrationDto } from './dto/push-token.dto';
 import {
   buildReactionPushBody,
   splitReactionPreview,
@@ -304,7 +304,11 @@ export class NotificationsService {
     userId: string,
     tokenFamily: string,
     dto: CreatePushTokenDto,
-  ): Promise<null> {
+  ): Promise<PushTokenRegistrationDto> {
+    const previous = await this.prisma.pushToken.findUnique({
+      where: { token: dto.token },
+      select: { invalidatedAt: true },
+    });
     await this.prisma.pushToken.upsert({
       where: { token: dto.token },
       create: {
@@ -324,9 +328,13 @@ export class NotificationsService {
         // C70: aynı cihazda yeni girişte token yeni oturum ailesine taşınır.
         tokenFamily,
         lastUsedAt: new Date(),
+        // İşaret burada kalkar: `renew` tanımayan eski sürüm kalıcı susmasın. Anahtar hâlâ ölüyse sonraki
+        // makbuz yeniden işaretler. Yenilemeden önceki bilet yeni anahtarı ölü göstermesin diye düşer.
+        invalidatedAt: null,
+        ...(dto.renewed && { receiptTicketId: null, receiptTicketAt: null }),
       },
     });
-    return null;
+    return { renew: !!previous?.invalidatedAt && !dto.renewed };
   }
 
   /**

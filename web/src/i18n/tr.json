@@ -2772,6 +2772,11 @@
       "action": "Sistem ayarlarını aç",
       "systemRow": "Sistem bildirim ayarları"
     },
+    "pushRegistration": {
+      "message": "Bu cihaz bildirimlere kaydolamadı, bildirimler gelmeyebilir. İnternetini kontrol et. Sürerse telefonunu yeniden başlat ve Google Play Hizmetleri'ni güncelle.",
+      "retry": "Tekrar dene",
+      "retrying": "Deneniyor..."
+    },
     "tabs": {
       "home": "Ana Sayfa",
       "me": "Sen"

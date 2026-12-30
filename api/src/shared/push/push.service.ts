@@ -71,6 +71,7 @@ export interface PushPayload {
 
 interface ExpoTicket {
   status: 'ok' | 'error';
+  id?: string;
   message?: string;
   details?: { error?: string };
 }
@@ -339,7 +340,9 @@ export class PushService {
    * tokenFamily=null (eski kayıt) geçiş süresince gönderilir (PLAN.md D111).
    */
   private async liveTokens(where: Prisma.PushTokenWhereInput) {
-    const tokens = await this.prisma.pushToken.findMany({ where });
+    const tokens = (await this.prisma.pushToken.findMany({ where })).filter(
+      (t) => !t.invalidatedAt, // FCM reddetti; cihaz yeniden kaydolana kadar gönderilmez
+    );
     const families = [...new Set(tokens.map((t) => t.tokenFamily).filter((f): f is string => !!f))];
     if (families.length === 0) return tokens;
 
@@ -383,7 +386,10 @@ export class PushService {
     }
   }
 
-  /** DeviceNotRegistered dönen token'lar silinir — ölü token birikmesin (§2.3). */
+  /**
+   * DeviceNotRegistered dönen token ölü işaretlenir (silinirse cihaz yenilemesi gerektiğini öğrenemez);
+   * kabul edilenlerin bileti makbuz denetimi için yazılır (`PushReceiptsJob`).
+   */
   private async handleTickets(batch: ExpoMessage[], tickets: ExpoTicket[]): Promise<void> {
     const deadTokens = tickets
       .map((ticket, i) => ({ ticket, token: batch[i]?.to }))
@@ -395,7 +401,23 @@ export class PushService {
       .filter((t): t is string => !!t);
 
     if (deadTokens.length > 0) {
-      await this.prisma.pushToken.deleteMany({ where: { token: { in: deadTokens } } });
+      await this.prisma.pushToken.updateMany({
+        where: { token: { in: deadTokens } },
+        data: { invalidatedAt: new Date() },
+      });
     }
+
+    const receiptTicketAt = new Date();
+    await Promise.all(
+      tickets.map(async (ticket, i) => {
+        const token = batch[i]?.to;
+        if (ticket?.status !== 'ok' || !ticket.id || !token) return;
+        // Bekleyen bilet varsa ezilmez: sık mesaj alan cihazın makbuzu da sıraya girebilsin.
+        await this.prisma.pushToken.updateMany({
+          where: { token, receiptTicketId: null },
+          data: { receiptTicketId: ticket.id, receiptTicketAt },
+        });
+      }),
+    );
   }
 }

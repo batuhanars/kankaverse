@@ -6,6 +6,7 @@ const prismaMock = {
   pushToken: {
     findMany: jest.fn(),
     deleteMany: jest.fn(),
+    updateMany: jest.fn(),
   },
   session: {
     findMany: jest.fn(),
@@ -188,7 +189,28 @@ describe('PushService', () => {
   });
 
   // ── §2.3/§2.5 — DeviceNotRegistered → token silinir ─────────────────────────
-  it('DeviceNotRegistered yanıtı → yalnız o token silinir', async () => {
+  it('kabul edilen biletin kimliği makbuz denetimi için yazılır (bekleyen ezilmez)', async () => {
+    prismaMock.pushToken.findMany.mockResolvedValue([{ token: 'ExponentPushToken[a]' }]);
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: () => ({ data: [{ status: 'ok', id: 't1' }] }),
+    });
+    await makeService(true).sendToUsers(['u1'], BASE_PAYLOAD);
+    expect(prismaMock.pushToken.updateMany).toHaveBeenCalledWith({
+      where: { token: 'ExponentPushToken[a]', receiptTicketId: null },
+      data: { receiptTicketId: 't1', receiptTicketAt: expect.any(Date) },
+    });
+  });
+
+  it('ölü işaretli anahtara gönderilmez', async () => {
+    prismaMock.pushToken.findMany.mockResolvedValue([
+      { token: 'ExponentPushToken[a]', invalidatedAt: new Date() },
+    ]);
+    await makeService(true).sendToUsers(['u1'], BASE_PAYLOAD);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('DeviceNotRegistered yanıtı → yalnız o token ölü işaretlenir', async () => {
     prismaMock.pushToken.findMany.mockResolvedValue([
       { token: 'ExponentPushToken[a]' },
       { token: 'ExponentPushToken[b]' },
@@ -206,12 +228,13 @@ describe('PushService', () => {
     const service = makeService(true);
     await service.sendToUsers(['u1'], BASE_PAYLOAD);
 
-    expect(prismaMock.pushToken.deleteMany).toHaveBeenCalledWith({
+    expect(prismaMock.pushToken.updateMany).toHaveBeenCalledWith({
       where: { token: { in: ['ExponentPushToken[a]'] } },
+      data: { invalidatedAt: expect.any(Date) },
     });
   });
 
-  it('tüm biletler ok → hiçbir token silinmez', async () => {
+  it('tüm biletler ok → hiçbir token silinmez ya da işaretlenmez', async () => {
     prismaMock.pushToken.findMany.mockResolvedValue([{ token: 'ExponentPushToken[a]' }]);
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: true,

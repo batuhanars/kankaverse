@@ -8,6 +8,7 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { useDmStore } from '@/stores/dm';
 import { useAiVideoViewerStore } from '@/stores/aiVideoViewer';
 import type { NotificationDto } from '@/api/notifications';
+import { syncPushToken, usePushRegistrationIssue } from '@/notifications/push';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 
@@ -82,6 +83,25 @@ function NotificationPermissionBanner() {
         .catch(() => setGranted(null));
     }, []),
   );
+
+  const { failing, busy } = usePushRegistrationIssue();
+
+  // İzin açık ama cihaz push'a kaydolamıyor (2026-12-30): Google servisi anahtar vermiyor ya da sunucuya ulaşılamıyor.
+  if (granted && failing) {
+    return (
+      <View style={styles.permissionBanner}>
+        <Ionicons name="notifications-off-outline" size={18} color={theme.colors.warning} />
+        <View style={styles.permissionBannerBody}>
+          <Text style={styles.permissionBannerText}>{t('mobile.pushRegistration.message')}</Text>
+          <Pressable disabled={busy} onPress={() => void syncPushToken()} accessibilityRole="button">
+            <Text style={styles.permissionBannerAction}>
+              {t(busy ? 'mobile.pushRegistration.retrying' : 'mobile.pushRegistration.retry')}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   // `granted === null` (henüz okunmadı ya da okuma başarısız oldu) sırasında da gösterilmez —
   // yanlış-pozitif bir uyarı, gerçek bir izin sorunundan daha kötü bir kullanıcı deneyimidir.

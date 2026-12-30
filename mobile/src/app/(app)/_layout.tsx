@@ -19,7 +19,7 @@ import { AiVideoViewerHost } from '@/components/aiVideo/AiVideoViewerHost';
 import { AppToast } from '@/components/AppToast';
 import { ReportSheet } from '@/components/report/ReportSheet';
 import { useBackgroundSocket } from '@/realtime/useBackgroundSocket';
-import { syncPushToken, isPushTokenRegistered } from '@/notifications/push';
+import { syncPushToken, stopPushSync, needsPushSync } from '@/notifications/push';
 import { ensureIncomingCallNotificationsSetup } from '@/notifications/incomingCall';
 
 // Auth guard — oturum sunucu tarafında düşerse (401 → refresh de başarısız, bkz. stores/auth.ts
@@ -84,9 +84,9 @@ export default function AppLayout() {
     // rozet süzgeci bunu bekliyor). Hata sessiz: yüklenemezse varsayılan (susturulmamış/Tümü) kalır,
     // rozetler süzülmeden gösterilir — yanlış değil, yalnız güncel değil.
     void useNotificationPrefsStore.getState().load().catch(() => {});
-    // Sprint M3 §3 — izin akışı oturum açıldıktan SONRA (açılışta değil). Token + kayıt tek
-    // seferlik girişim; hata/izin reddi sessiz (syncPushToken içinde yutuluyor), uygulama akışını
-    // bloke etmez. Çıkışta silme `stores/auth.ts` `logout()`'ta (tek çıkış noktası).
+    // Sprint M3 §3 — izin akışı oturum açıldıktan SONRA (açılışta değil). Uygulama akışını bloke etmez;
+    // kayıt başarısızsa artan aralıklarla yeniden denenir (`pushRegistrar.ts`).
+    // Çıkışta silme `stores/auth.ts` `logout()`'ta (tek çıkış noktası).
     void syncPushToken();
     // M4a-3 sözleşme §9.2.2 — kanal/kategori kurulumu burada, aynı yerde: push ile gelen gelen-arama
     // bildirimini SİSTEM gösterir (JS'e uğramaz), kurulum ilk çağrıya kadar ertelenirse (eski
@@ -111,13 +111,14 @@ export default function AppLayout() {
         backupOnBackground();
         return;
       }
-      if (!isPushTokenRegistered()) void syncPushToken();
+      if (needsPushSync()) void syncPushToken();
       void checkPendingTransfer(); // E5b: arka plandayken soket kopmuş olabilir
       void restoreActiveAiVideo();
       void useAppUpdateStore.getState().check();
     });
     return () => {
       sub.remove();
+      stopPushSync();
       stopBackup();
       closeNewTransfer();
       closeOldTransfer();
