@@ -66,6 +66,9 @@ function notificationText(n: NotificationDto): string {
   }
 }
 
+/** Google servisi milisaniyeler içinde reddedebiliyor; "Deneniyor" en az bu kadar görünmezse düğme ölü sanılıyor. */
+const RETRY_FEEDBACK_MS = 1000;
+
 // Sahip bulgusu 2026-08-11 — `push.ts`'teki `readExpoPushToken` izin verilmemişken (özellikle
 // Android'in "bir daha sorma" bayrağı düşünce, `canAskAgain === false`) bilinçli olarak sessiz
 // `null` döner (contract'ın "ısrarlı ikinci sorma yok" kuralı). Sorun ısrar eksikliği değil,
@@ -85,6 +88,14 @@ function NotificationPermissionBanner() {
   );
 
   const { failing, busy } = usePushRegistrationIssue();
+  const [retry, setRetry] = useState<'idle' | 'pending' | 'done'>('idle');
+  const retrying = busy || retry === 'pending';
+
+  const onRetry = async () => {
+    setRetry('pending');
+    await Promise.all([syncPushToken(), new Promise((resolve) => setTimeout(resolve, RETRY_FEEDBACK_MS))]);
+    setRetry('done');
+  };
 
   // İzin açık ama cihaz push'a kaydolamıyor (2026-12-30): Google servisi anahtar vermiyor ya da sunucuya ulaşılamıyor.
   if (granted && failing) {
@@ -93,9 +104,14 @@ function NotificationPermissionBanner() {
         <Ionicons name="notifications-off-outline" size={18} color={theme.colors.warning} />
         <View style={styles.permissionBannerBody}>
           <Text style={styles.permissionBannerText}>{t('mobile.pushRegistration.message')}</Text>
-          <Pressable disabled={busy} onPress={() => void syncPushToken()} accessibilityRole="button">
+          {retry === 'done' && !retrying && (
+            <Text style={styles.permissionBannerText} accessibilityLiveRegion="polite">
+              {t('mobile.pushRegistration.retryFailed')}
+            </Text>
+          )}
+          <Pressable disabled={retrying} onPress={() => void onRetry()} hitSlop={12} accessibilityRole="button">
             <Text style={styles.permissionBannerAction}>
-              {t(busy ? 'mobile.pushRegistration.retrying' : 'mobile.pushRegistration.retry')}
+              {t(retrying ? 'mobile.pushRegistration.retrying' : 'mobile.pushRegistration.retry')}
             </Text>
           </Pressable>
         </View>

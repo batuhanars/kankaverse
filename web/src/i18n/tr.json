@@ -2775,7 +2775,8 @@
     "pushRegistration": {
       "message": "Bu cihaz bildirimlere kaydolamadı, bildirimler gelmeyebilir. İnternetini kontrol et. Sürerse telefonunu yeniden başlat ve Google Play Hizmetleri'ni güncelle.",
       "retry": "Tekrar dene",
-      "retrying": "Deneniyor..."
+      "retrying": "Deneniyor...",
+      "retryFailed": "Yine kaydolamadı. Wi-Fi kullanıyorsan mobil veriye geç, birkaç dakika sonra tekrar dene."
     },
     "tabs": {
       "home": "Ana Sayfa",
