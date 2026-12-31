@@ -209,6 +209,29 @@ export class LocalStore {
   }
 
   /**
+   * E9 §3: sohbet en son okunduğunda (ya da gruba katılındığında) yerel grubun epoch'u. Arka plan eşitlemesi
+   * grubu bu noktadan fazla ileri sarmaz; yoksa okunmamış mesajın anahtarı silinir.
+   */
+  async loadReadEpoch(channelId: string): Promise<number | null> {
+    const bytes = await this.vault.get('groups', `${channelId}:readEpoch`)
+    return bytes ? Number(fromUtf8(bytes)) : null
+  }
+
+  saveReadEpoch(channelId: string, epoch: number): Promise<void> {
+    return this.vault.put('groups', `${channelId}:readEpoch`, utf8(String(epoch)))
+  }
+
+  /** E9: grup sunucunun gerisinde bırakıldı; ağsız gönderim (hızlı cevap) eski epoch'la şifrelemesin. */
+  async loadBehind(channelId: string): Promise<boolean> {
+    return (await this.vault.get('groups', `${channelId}:behind`)) !== null
+  }
+
+  saveBehind(channelId: string, behind: boolean): Promise<void> {
+    const key = `${channelId}:behind`
+    return behind ? this.vault.put('groups', key, utf8('1')) : this.vault.delete('groups', key)
+  }
+
+  /**
    * Kanalın son bilinen cihaz görünümü (kayıtlı cihazlar, imza anahtarları, iptal zamanları, eski üyeler).
    * Çevrimiçi yolda her `channelState` sonrası yazılır; ağsız (bildirim) çözme yalnız bunu kullanır (E3 §9.1).
    * Anahtar `groups` bölümünde (joinedAt gibi): cihaz durumu sıfırlanınca birlikte gider, yeni vault bölümü gerekmez.
@@ -260,6 +283,8 @@ export class LocalStore {
   async deleteGroup(channelId: string): Promise<void> {
     await this.vault.delete('groups', channelId)
     await this.vault.delete('groups', `${channelId}:joinedAt`)
+    await this.vault.delete('groups', `${channelId}:readEpoch`)
+    await this.vault.delete('groups', `${channelId}:behind`)
     await this.vault.delete('groups', `${channelId}:seen`) // bayat grubun üye geçmişi yeni gruba taşınmaz
     await this.vault.delete('groups', `${channelId}:ids`)
   }

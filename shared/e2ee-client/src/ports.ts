@@ -67,6 +67,12 @@ export interface E2eeWelcomeItem {
   welcome: string
 }
 
+/** E9: açık sohbetin geçmişi (yeniden eskiye sayfalar). Motor sınır aşılınca önce bunları çözer. */
+export interface HistoryLoader<T> {
+  latest(): Promise<T[]>
+  older(beforeId: string): Promise<T[]>
+}
+
 /** Envelope açılmış yanıt: `data` gerçek yük (axios yanıtıyla aynı şekil). */
 export interface Reply<T> {
   data: T
@@ -183,6 +189,8 @@ export interface E2eeApi {
   ): Promise<Reply<{ epoch: number }>>
   commits(channelId: string, since: number): Promise<Reply<E2eeCommitRow[]>>
   welcomes(): Promise<Reply<E2eeWelcomeRow[]>>
+  /** E9 §3: bu cihazın grubunda olduğu, eksik üye cihazı bulunan kanallar. Eski sunucuda uç yok (404). */
+  needsSync(): Promise<Reply<{ channelIds: string[] }>>
   ackWelcome(id: string): Promise<Reply<null>>
   /**
    * E5a Rev.2 §4.7: kanalda hâlâ var olan (silinmemiş) mesaj kimlikleri; `ids` 1..500. İçerik yok.

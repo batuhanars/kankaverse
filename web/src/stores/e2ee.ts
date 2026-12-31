@@ -55,6 +55,7 @@ export const useE2eeStore = defineStore('e2ee', () => {
       try {
         engine.value = await startWebEngine(userId, e2eeApi, setWarning)
         await engine.value?.onWelcome()
+        void syncPending() // E9 §3: kaçan cihaz haberleri; açılışı bekletmez
         // E5a §4.3: yedek bayrağı açıksa zamanlayıcı başlar (bayrak yoksa `start` hiçbir şey yapmaz).
         if (engine.value) void useE2eeBackupStore().start(engine.value)
         // E5b: uygulama kapalıyken açılan aktarım isteği (soket olayı kaçtı) açılışta sorulur.
@@ -134,14 +135,31 @@ export const useE2eeStore = defineStore('e2ee', () => {
     }
   }
 
-  /** Mesajlar çözüldükten sonra: eksik commit'leri işle, üyelik farkını kapat (yerel grup yoksa no-op). */
-  async function syncChannel(channelId: string): Promise<void> {
+  /**
+   * OKUMA SONRASI eşitleme: YALNIZ geçmiş yüklenip çözüldükten sonra çağrılır (sınırsız; yerel grup yoksa no-op).
+   * Soket olayları bunu KULLANMAZ: onlar motorun sınırlı `onGroupChanged` yoluna gider (E9).
+   */
+  async function syncReadChannel(channelId: string): Promise<void> {
     await ready
     if (!engine.value || !isEncryptableDm(channelId)) return
     await engine.value
-      .onGroupChanged(channelId)
+      .syncReadChannel(channelId)
       .catch((e) => console.error('[e2ee] senkron', e2eeErrorTag(e)))
     await useE2eeNoticesStore().load(channelId) // commit "yeni cihaz eklendi" satırı üretmiş olabilir (E2 §3.3)
+  }
+
+  /** E9: ekranda AÇIK sohbet için; sınır aşılırsa motor önce bu geçmişi çözer, sonra eşitler. */
+  const historyLoader = (channelId: string) => ({
+    latest: async () => (await messagesApi.list(channelId)).data,
+    older: async (before: string) => (await messagesApi.list(channelId, before)).data,
+  })
+
+  /** E9 §3: sohbet açılmadan üyelik eşitle (açılış ve soket yeniden bağlanınca). Motor hata fırlatmaz. */
+  async function syncPending(): Promise<void> {
+    await ready
+    const synced = (await engine.value?.syncPending()) ?? []
+    const notices = useE2eeNoticesStore()
+    await Promise.all(synced.map((id) => notices.load(id)))
   }
 
   /** Şifreli mesaj çözülemiyorsa (motor yok/hata) ekranda "çözülemedi" durumu çıksın, boş balon değil. */
@@ -255,7 +273,7 @@ export const useE2eeStore = defineStore('e2ee', () => {
       data,
       async (before) => (await messagesApi.list(channelId, before)).data,
     )
-    void syncChannel(channelId)
+    void syncReadChannel(channelId)
     if (out.some((m) => m.e2eeStatus === 'ok')) plainTick.value++
     return out // E5b Parça C: çağıran son mesajın cihaz öncesi olup olmadığını görür
   }
@@ -355,7 +373,9 @@ export const useE2eeStore = defineStore('e2ee', () => {
     wipe,
     release,
     openChannel,
-    syncChannel,
+    syncReadChannel,
+    historyLoader,
+    syncPending,
     plainTick,
     plainText,
     hasRecord,

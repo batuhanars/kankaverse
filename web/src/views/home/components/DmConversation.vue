@@ -456,7 +456,7 @@ watch(
     if (props.channel.type === 'GROUP_DM') void groupEventsStore.load(id) // C64: üyelik olay satırları (eski grupta da)
     void noticesStore.load(id) // E2 §3.3: yerel depodan "yeni cihaz eklendi" satırları
     await messagesStore.fetchMessages(id)
-    void e2eeStore.syncChannel(id) // E1: mesajlar çözüldükten SONRA commit senkronu (sıra önemli); eski grupta no-op
+    void e2eeStore.syncReadChannel(id) // E1: mesajlar çözüldükten SONRA commit senkronu (sıra önemli); eski grupta no-op
     requestRead() // eski grupta store'da no-op
     // REV-11: bu kanalda devam eden çağrı var mı (snapshot) → "Sese Katıl" göster.
     // Ayrıca canlı presence'a abone ol → biri çıkınca voice.participant_left ile liste

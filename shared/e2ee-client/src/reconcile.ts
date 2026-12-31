@@ -90,7 +90,8 @@ export async function reconcile(
   group: Group,
   view: ChannelView,
 ) {
-  for (let round = 0; round < MAX_ROUNDS && group.isActive; round++) {
+  const ceiling = view.maxEpoch ?? Infinity
+  for (let round = 0; round < MAX_ROUNDS && group.isActive && group.epoch < ceiling; round++) {
     const { remove, add } = plan(group, view)
     if (remove.length === 0 && add.length === 0) return
     // Önce çıkar: iptal edilmiş cihaz yeni epoch'u bir an bile görmesin.

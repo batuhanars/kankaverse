@@ -57,6 +57,8 @@ export class FakeServer {
   rejectCommits = false
   /** true ise channelState 403 (C62: gruptan çıkarılmış eski üye). */
   failChannelState = false
+  /** true ise `needs-sync` ucu yok (eski sunucu, 404). */
+  noNeedsSync = false
   /** C77: kanal başına channelState hatası (404 silinmiş kanal, 5xx geçici) ve çağrı kaydı. */
   channelStateErrors = new Map<string, Error>()
   channelStateCalls: string[] = []
@@ -257,6 +259,22 @@ export class FakeServer {
         g.epoch++
         this.addWelcomes(channelId, g.epoch, welcomes)
         return ok({ epoch: g.epoch })
+      },
+      needsSync: () => {
+        if (this.noNeedsSync) throw fail(404, 'NOT_FOUND')
+        const me = active()
+        const isIn = (ch: string, id: string) =>
+          this.handshakes.some((h) => h.channelId === ch && h.epoch === 0 && h.sender === id) ||
+          this.welcomes.some((w) => w.channelId === ch && w.target === id)
+        const channelIds = [...this.groups.keys()].filter((ch) => {
+          const users = this.members.get(ch) ?? []
+          return (
+            isIn(ch, me.id) &&
+            users.includes(me.userId) &&
+            [...this.devices.values()].some((d) => users.includes(d.userId) && !d.revokedAt && !isIn(ch, d.id))
+          )
+        })
+        return ok({ channelIds })
       },
       commits: (channelId: string, since: number) => {
         active()

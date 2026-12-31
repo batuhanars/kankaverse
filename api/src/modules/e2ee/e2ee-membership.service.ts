@@ -59,10 +59,12 @@ export class E2eeMembershipService {
     ];
   }
 
-  /** Commit sonrası (ekleme): kanal odasına `e2ee:devices-changed` (çevrimiçi üye eksik cihazları ekler). */
+  /** Commit sonrası (ekleme): odaya ve üyelere `e2ee:devices-changed` (çevrimiçi üye eksik cihazları ekler). */
   async afterAdd(channelId: string, userId: string): Promise<void> {
     try {
-      if (await this.hasGroup(channelId)) this.notify.deviceChangedInChannel(channelId, userId);
+      if (await this.hasGroup(channelId)) {
+        await this.notify.deviceChangedInChannel(channelId, userId);
+      }
     } catch (err) {
       this.logger.error(`üye ekleme yayını başarısız (kanal ${channelId})`, err);
     }
@@ -86,7 +88,7 @@ export class E2eeMembershipService {
         data: [{ channelId, userId }],
         skipDuplicates: true,
       });
-      this.notify.deviceChangedInChannel(channelId, userId);
+      await this.notify.deviceChangedInChannel(channelId, userId);
     } catch (err) {
       this.logger.error(`üye çıkarma yayını başarısız (kanal ${channelId})`, err);
     }

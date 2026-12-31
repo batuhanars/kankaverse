@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { reachedDeviceBoundary, visibleMessages } from '@kankaverse/e2ee-client';
 import { messagesApi, type MessageDto } from '@/api/messages';
-import { hydratePage, openE2eeChannel, syncE2eeChannel } from '@/stores/e2ee';
+import { hydratePage, openE2eeChannel, syncReadE2eeChannel } from '@/stores/e2ee';
 
 // web/src/stores/messages.ts deseni birebir taşındı — backend `desc` (yeni→eski) döner, store
 // ASC (eski→yeni) tutar; ekranlar kendi render sırasına göre çevirir. `setMessages` ilk sayfa,
@@ -88,7 +88,7 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
     await openE2eeChannel(channelId);
     const raw = await messagesApi.list(channelId);
     const fetched = await hydratePage(channelId, raw, olderLoader(channelId));
-    void syncE2eeChannel(channelId); // mesajlar çözüldükten SONRA commit senkronu (sıra önemli)
+    void syncReadE2eeChannel(channelId); // mesajlar çözüldükten SONRA commit senkronu (sıra önemli)
     // E5b Parça C: cihaz öncesi, yerelde çözümü olmayan şifreli mesaj HİÇ çizilmez (kural e2ee-client'ta).
     const visible = visibleMessages(fetched);
     const ascending = [...visible].reverse();

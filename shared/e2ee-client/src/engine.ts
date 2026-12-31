@@ -16,19 +16,21 @@ import {
   groupForSend,
   openChannel,
   syncChannel,
+  syncGuarded,
   type ChannelInfo,
 } from './channelSync'
 import { BackupManager } from './backup'
 import { deriveCallKey } from './callKey'
 import { IdentityManager } from './identity'
 import { TransferManager } from './transfer'
-import type { E2eeContext } from './context'
+import { GroupNotReadyError, type E2eeContext } from './context'
 import { previewInMemory, type PushCommit } from './commitPreview'
+import { syncPendingChannels } from './pendingSync'
 import { mentionIdsOf } from './mentionIds'
 import { DeviceBrokenError, ensureDevice } from './deviceSetup'
 import { Hydrator, type OwnEntry, type OwnPlain, type Resolution, type WireMessage } from './hydrate'
 import { type DeviceNotice, digestOf, LocalStore, type StoredMessage, type StoredStatus } from './localStore'
-import type { E2eeApi, EngineDeps, Vault, WarningHandler, WithLock } from './ports'
+import type { E2eeApi, EngineDeps, HistoryLoader, Vault, WarningHandler, WithLock } from './ports'
 import { OFFLINE_API, withViewCache } from './viewCache'
 import { channelRecords, enrichHits, matchRecords, searchable, type LocalSearchHit } from './localSearch'
 import { processWelcomes } from './welcomes'
@@ -57,6 +59,10 @@ export interface HydrateOptions {
 
 const MAX_HISTORY_PAGES = 10 // geçmiş sayfası sınırı: ilk girişte sonsuza kadar geriye gitme
 const PAGE_SIZE = 50
+/** E9 §3: açılış ve yeniden bağlanma art arda tetikler; bu aralıkta ikinci tur ağa çıkmaz. */
+const PENDING_SYNC_MIN_INTERVAL_MS = 60_000
+/** E9 §3: haber tüm üye cihazlara aynı anda gider; hepsi birden commit atmasın diye rastgele bekleme tavanı. */
+const DEVICES_CHANGED_MAX_DELAY_MS = 3000
 
 /** Bildirim için tek mesaj çözme sonucu (E3 §3.1). */
 export type NotificationPreview =
@@ -104,6 +110,11 @@ export class E2eeEngine {
   private yieldToUi: EngineDeps['yieldToUi']
   private metric: EngineDeps['metric']
   private own: OwnPlain = new Map()
+  private lastPendingSync = -Infinity
+  /** E9: son geçmiş çözmesi yarıda kalan kanallar; okuma sonrası eşitleme de sınırlı kalır. */
+  private unreadHistory = new Set<string>()
+  /** `release`/`destroy` sonrası: beklemedeki `onDevicesChanged` kapanmış depoya dokunmasın. */
+  private closed = false
   /** E7 §5.3: son aranan kanalın çözülmüş `ok` kayıtları (yalnız bellek; depo sürümüyle bayatlar). */
   private searchCache: { channelId: string; version: number; records: StoredMessage[] } | null = null
   /** `/e2ee/status` bayrağı (E4 §2.2): true iken v2 yük + frankingTag gönderilir. */
@@ -298,17 +309,68 @@ export class E2eeEngine {
       const joined = await processWelcomes(ctx)
       // C77 §2: bir kanalın senkron hatası diğer katılınan kanalların senkronunu durdurmaz (sonraki olayda yeniden).
       for (const id of joined) {
-        await syncChannel(ctx, id).catch((e) => this.log(`[e2ee] Welcome sonrası senkron: ${e2eeErrorTag(e)}`))
+        await syncGuarded(ctx, id).catch((e) => this.log(`[e2ee] Welcome sonrası senkron: ${e2eeErrorTag(e)}`))
       }
       return joined
     })
   }
 
-  /** e2ee:commit ve e2ee:devices-changed: yerel grup varsa commit'leri işle, üyelik farkını kapat. */
-  onGroupChanged(channelId: string): Promise<void> {
+  /**
+   * OLAY YOLU (e2ee:commit, e2ee:devices-changed): commit'leri işle, üyelik farkını kapat; ama okunmamış mesajın
+   * anahtarını silecekse DOKUNMA (`syncGuarded`). `history` yalnız ekranda AÇIK sohbet için verilir: sınır aşılınca
+   * aynı kilit içinde geçmiş çözülür, sonra eşitlenir (arada gelen canlı mesaj sırada bekler).
+   */
+  onGroupChanged<T extends WireMessage & { content: string }>(channelId: string, history?: HistoryLoader<T>): Promise<void> {
     return this.run(async (ctx) => {
-      await syncChannel(ctx, channelId)
+      if ((await syncGuarded(ctx, channelId)) !== 'skipped' || !history) return
+      await this.readHistory(ctx, channelId, await history.latest(), history.older, {})
+      await this.syncRead(ctx, channelId)
     })
+  }
+
+  /**
+   * OKUMA SONRASI YOL: YALNIZ sohbetin geçmişi `hydrateHistory` ile çözüldükten sonra çağrılır. Sınırsız eşitler ve
+   * okuma noktasını yeni epoch'a taşır. Geçmiş çözülemediyse olay yolu gibi sınırlı davranır.
+   */
+  syncReadChannel(channelId: string): Promise<void> {
+    return this.run((ctx) => this.syncRead(ctx, channelId))
+  }
+
+  private async syncRead(ctx: E2eeContext, channelId: string): Promise<void> {
+    if (this.unreadHistory.has(channelId)) {
+      await syncGuarded(ctx, channelId)
+      return
+    }
+    const group = await syncChannel(ctx, channelId)
+    if (!group) return
+    await ctx.store.saveReadEpoch(channelId, group.epoch)
+    await ctx.store.saveBehind(channelId, false)
+  }
+
+  /**
+   * e2ee:devices-changed: rastgele bekleme KİLİT DIŞINDA (gönderim beklemez), sonra `onGroupChanged`. Senkron durumu
+   * yeniden okur; bu arada başka üye cihazı eklediyse commit atılmaz.
+   */
+  async onDevicesChanged<T extends WireMessage & { content: string }>(
+    channelId: string,
+    opts: { delayMs?: number; history?: HistoryLoader<T> } = {},
+  ): Promise<void> {
+    const delayMs = opts.delayMs ?? Math.random() * DEVICES_CHANGED_MAX_DELAY_MS
+    if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs))
+    if (!this.closed) await this.onGroupChanged(channelId, opts.history)
+  }
+
+  /** E9 §3: açılışta ve yeniden bağlanınca kaçan `devices-changed` haberlerini yakalar. Hata fırlatmaz. */
+  async syncPending(): Promise<string[]> {
+    const now = Date.now()
+    if (now - this.lastPendingSync < PENDING_SYNC_MIN_INTERVAL_MS) return []
+    this.lastPendingSync = now
+    try {
+      return await this.run((ctx) => syncPendingChannels(ctx))
+    } catch (e) {
+      this.log(`[e2ee] açılış eşitlemesi yapılamadı: ${e2eeErrorTag(e)}`)
+      return []
+    }
   }
 
   /**
@@ -344,6 +406,7 @@ export class E2eeEngine {
       if (!group) return null
       if (!group.isActive) throw new DeviceRemovedError()
       await assertNoStaleLeavesOffline(ctx, channelId, group)
+      if (await ctx.store.loadBehind(channelId)) throw new GroupNotReadyError()
       return this.seal(ctx, group, channelId, text)
     })
   }
@@ -382,8 +445,8 @@ export class E2eeEngine {
    * tüm sayfa "çözülemedi" sayılırdı), commit senkronu yok: yalnız yerel depodaki kayıtlar gösterilir, kalıcı
    * başarısızlık yazılmaz (çevrimdışı Hydrator ile aynı kurallar).
    */
-  private hydrator(ctx: E2eeContext, channelId: string, opts: HydrateOptions): Hydrator {
-    return new Hydrator(ctx, channelId, this.own, opts.localOnly === true)
+  private hydrator(ctx: E2eeContext, channelId: string, opts: HydrateOptions, history = false): Hydrator {
+    return new Hydrator(ctx, channelId, this.own, opts.localOnly === true, history)
   }
 
   /**
@@ -398,22 +461,43 @@ export class E2eeEngine {
     opts: HydrateOptions = {},
   ): Promise<T[]> {
     if (!descPage.some((m) => m.encrypted)) return Promise.resolve(descPage)
-    return this.run(async (ctx) => {
-      const h = this.hydrator(ctx, channelId, opts)
-      let all = descPage
-      let last = descPage
-      for (
-        let i = 0;
-        i < MAX_HISTORY_PAGES &&
-        last.length === PAGE_SIZE &&
-        !(await this.pageHasResolved(h, last));
-        i++
-      ) {
-        last = await loadOlder(all[all.length - 1].id)
-        all = [...all, ...last]
-      }
-      return (await this.hydrateIn(ctx, channelId, [...all].reverse(), h)).reverse()
-    })
+    return this.run((ctx) => this.readHistory(ctx, channelId, descPage, loadOlder, opts))
+  }
+
+  private async readHistory<T extends WireMessage & { content: string }>(
+    ctx: E2eeContext,
+    channelId: string,
+    descPage: T[],
+    loadOlder: (beforeId: string) => Promise<T[]>,
+    opts: HydrateOptions,
+  ): Promise<T[]> {
+    const h = this.hydrator(ctx, channelId, opts, true)
+    this.unreadHistory.add(channelId) // yarıda fırlatırsa işaret kalır
+    let all = descPage
+    let last = descPage
+    for (let i = 0; i < MAX_HISTORY_PAGES && last.length === PAGE_SIZE && !(await this.pageHasResolved(h, last)); i++) {
+      last = await loadOlder(all[all.length - 1].id)
+      all = [...all, ...last]
+    }
+    const out = await this.hydrateIn(ctx, channelId, [...all].reverse(), h)
+    if (!h.failed) this.unreadHistory.delete(channelId)
+    if (!opts.localOnly && !h.failed) await this.markRead(ctx, channelId, descPage, h)
+    return out.reverse()
+  }
+
+  /**
+   * 🔴 E9 §3 güvenlik çıpası: sayfanın en yeni şifreli mesajının kalıcı kaydı varsa sohbet o epoch'a kadar okunmuş
+   * sayılır. Yoksa (çözme durdu, ağ) çıpa ilerlemez. Yazılamazsa sayfa yine gösterilir, eski çıpa kalır.
+   */
+  private async markRead(ctx: E2eeContext, channelId: string, descPage: WireMessage[], h: Hydrator) {
+    const newest = descPage.find((m) => m.encrypted && m.ciphertext)
+    try {
+      if (!newest || !(await h.isResolved(newest))) return
+      const group = await ctx.store.loadGroup(channelId)
+      if (group) await ctx.store.saveReadEpoch(channelId, group.epoch)
+    } catch (e) {
+      this.log(`[e2ee] okuma noktası yazılamadı: ${e2eeErrorTag(e)}`)
+    }
   }
 
   private async pageHasResolved(h: Hydrator, page: WireMessage[]): Promise<boolean> {
@@ -431,6 +515,7 @@ export class E2eeEngine {
     try {
       resolved = await hydrator.resolveAll(asc)
     } catch (e) {
+      hydrator.failed = true
       this.log('[e2ee] çözme durdu', e) // uyarı guardUntrusted'da verildi; kalanlar "çözülemedi" görünür
     }
     return asc.flatMap((m) => this.apply(m, resolved.get(m.id)))
@@ -606,11 +691,13 @@ export class E2eeEngine {
    * kullanıcı için yeniden açılır ve park edilmiş cihaz yeniden bağlanır.
    */
   release(): void {
+    this.closed = true
     this.own.clear()
   }
 
   /** Çıkış: bu kullanıcının tüm yerel şifreli deposunu siler. */
   async destroy(): Promise<void> {
+    this.closed = true
     this.own.clear()
     this.searchCache = null
     await this.vault.destroy()
