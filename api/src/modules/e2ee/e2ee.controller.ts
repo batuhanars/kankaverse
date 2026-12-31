@@ -147,9 +147,9 @@ export class E2eeController {
   }
 
   // 🔴 `channels/:channelId` yolundan ÖNCE durmalı, yoksa 'needs-sync' kanal kimliği sanılır.
+  // `@Throttle` YOK (bilerek): genel IP sınırını da düşürürdü, aynı IP'deki kullanıcılar birbirini engellerdi.
   @Get('channels/needs-sync')
   @UseGuards(E2eeEnabledGuard, UserThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
     summary: 'E9: bu cihazın grubunda olduğu, eksik üye cihazı bulunan kanallar (en çok 20)',
   })
