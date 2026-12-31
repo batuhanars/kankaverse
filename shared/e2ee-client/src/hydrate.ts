@@ -3,8 +3,8 @@
 import { DecryptError, type Group } from '@kankaverse/e2ee-core'
 import { fromB64 } from './b64'
 import type { ChannelView } from './commitSync'
-import { guardUntrusted, refreshView } from './commitSync'
-import { syncGroup } from './channelSync'
+import { catchUp, guardUntrusted } from './commitSync'
+import { readLimit, syncGroup } from './channelSync'
 import type { E2eeContext } from './context'
 import { digestOf, type StoredMessage } from './localStore'
 import { devicesOf } from './registry'
@@ -49,6 +49,10 @@ export class Hydrator {
   private ctx: E2eeContext
   private channelId: string
   private own: OwnPlain
+  /** Geçmiş çözme: sohbetin mesajları sırayla elimizde. Değilse (tek canlı mesaj) grup sınırı aşamaz. */
+  private history: boolean
+  /** Çözme yarıda kesildi: okuma noktası ilerletilmez. Motor işaretler. */
+  failed = false
   /**
    * Çevrimdışı mod (E3 §9): ağa HİÇ çıkılmaz; görünüm önbellekten gelir, commit senkronu ve bayat grup
    * kontrolü yok. Çözülemeyen mesaj `unavailable` döner ve ASLA kalıcı başarısızlık yazılmaz (eksik
@@ -56,11 +60,12 @@ export class Hydrator {
    */
   private offline: boolean // kanal durumu 403 dönerse (eski üye) çalışma anında true olur, bkz. onlineState
 
-  constructor(ctx: E2eeContext, channelId: string, own: OwnPlain, offline = false) {
+  constructor(ctx: E2eeContext, channelId: string, own: OwnPlain, offline = false, history = false) {
     this.ctx = ctx
     this.channelId = channelId
     this.own = own
     this.offline = offline
+    this.history = history
   }
 
   private async init() {
@@ -225,13 +230,43 @@ export class Hydrator {
     return out
   }
 
-  /** İlk turda çözülemeyenler: belki mesaj yeni epoch'tan (commit eksik), commit'leri işle ve son kez dene. */
+  /**
+   * İlk turda çözülemeyenler: belki mesaj yeni epoch'tan (commit eksik). Commit'ler TEK TEK işlenir ve her adımda
+   * yeniden denenir (🔴 E9: hepsi birden işlenseydi ara epoch'ların anahtarı silinirdi), sonra son kez denenir.
+   */
   private async catchUpThenFinalize(retry: WireMessage[], out: Map<string, Resolution>) {
-    if (this.group) { // yalnız çevrimiçi: çevrimdışı modda 'pending' hiç üretilmez
-      await refreshView(this.ctx, this.channelId, this.view!)
-      await syncGroup(this.ctx, this.channelId, this.group, this.view!)
+    let pendingList = retry
+    const group = this.group
+    if (group) { // yalnız çevrimiçi: çevrimdışı modda 'pending' hiç üretilmez
+      const { data: state } = await this.ctx.api.channelState(this.channelId)
+      const view = this.view!
+      view.devices = devicesOf(state)
+      if (!this.history) {
+        view.maxEpoch = await readLimit(this.ctx, this.channelId, group)
+        // Canlı mesaj sınırın ötesinde: eski okunmamışlar için grup yerinde kalır, kalıcı sonuç yazılmaz.
+        if ((state.epoch ?? 0) > view.maxEpoch) {
+          for (const m of retry) out.set(m.id, { kind: 'unavailable' })
+          return
+        }
+      }
+      await guardUntrusted(this.ctx, this.channelId, () =>
+        catchUp(this.ctx, this.channelId, group, view, async () => {
+          pendingList = await this.retryPending(pendingList, out)
+        }),
+      )
+      await syncGroup(this.ctx, this.channelId, group, view)
     }
-    for (const m of retry) out.set(m.id, await this.resolveOne(m, true))
+    for (const m of pendingList) out.set(m.id, await this.resolveOne(m, true))
+  }
+
+  private async retryPending(msgs: WireMessage[], out: Map<string, Resolution>): Promise<WireMessage[]> {
+    const still: WireMessage[] = []
+    for (const m of msgs) {
+      const r = await this.resolveOne(m, false)
+      if (r.kind === 'pending') still.push(m)
+      else out.set(m.id, r)
+    }
+    return still
   }
 }
 

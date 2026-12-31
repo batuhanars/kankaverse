@@ -59,6 +59,7 @@ export function initE2ee(userId: string): Promise<void> {
       const engine = await startMobileEngine(userId, setWarning);
       set({ engine });
       await engine?.onWelcome();
+      void syncPendingE2ee(); // E9 §3: kaçan cihaz haberleri; açılışı bekletmez
     } catch (e) {
       // İçerik yok: yalnız hata türü. Rastgelelik yoksa buraya düşer, E2EE başlamaz (§5).
       const tag = e2eeErrorTag(e);
@@ -141,13 +142,29 @@ export async function callKeyFor(channelId: string, serverEpoch: number): Promis
   return engine.callKey(channelId, serverEpoch);
 }
 
-/** Mesajlar çözüldükten sonra: eksik commit'leri işle, üyelik farkını kapat (yerel grup yoksa no-op). */
-export async function syncE2eeChannel(channelId: string): Promise<void> {
+/** E9: ekranda AÇIK sohbet için; sınır aşılırsa motor önce bu geçmişi çözer, sonra eşitler. */
+export const historyLoader = (channelId: string) => ({
+  latest: () => messagesApi.list(channelId),
+  older: (before: string) => messagesApi.list(channelId, before),
+});
+
+/**
+ * OKUMA SONRASI eşitleme: YALNIZ geçmiş yüklenip çözüldükten sonra çağrılır (sınırsız; yerel grup yoksa no-op).
+ * Soket olayları bunu KULLANMAZ: onlar motorun sınırlı `onGroupChanged` yoluna gider (E9).
+ */
+export async function syncReadE2eeChannel(channelId: string): Promise<void> {
   await ready;
   const engine = get().engine;
   if (!engine || !(await isEncryptableDm(channelId)) || isDeparted(channelId)) return;
-  await engine.onGroupChanged(channelId).catch((e) => console.error('[E2EE] senkron', e2eeErrorTag(e)));
+  await engine.syncReadChannel(channelId).catch((e) => console.error('[E2EE] senkron', e2eeErrorTag(e)));
   await loadDeviceNotices(channelId); // commit "yeni cihaz eklendi" satırı üretmiş olabilir (E2 §3.3)
+}
+
+/** E9 §3: sohbet açılmadan üyelik eşitle (açılış ve soket yeniden bağlanınca). Motor hata fırlatmaz. */
+export async function syncPendingE2ee(): Promise<void> {
+  await ready;
+  const synced = (await get().engine?.syncPending()) ?? [];
+  await Promise.all(synced.map((id) => loadDeviceNotices(id)));
 }
 
 /**
@@ -256,7 +273,7 @@ export async function prefetchDmPreview(channelId: string): Promise<MessageDto[]
   await openE2eeChannel(channelId);
   const raw = await messagesApi.list(channelId);
   const out = await hydratePage(channelId, raw, (before) => messagesApi.list(channelId, before));
-  void syncE2eeChannel(channelId);
+  void syncReadE2eeChannel(channelId);
   if (out.some((m) => m.e2eeStatus === 'ok')) markDecrypted();
   return out; // E5b Parça C: çağıran son mesajın cihaz öncesi olup olmadığını görür
 }

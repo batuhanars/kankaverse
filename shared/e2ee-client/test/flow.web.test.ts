@@ -10,6 +10,7 @@ import { rebindSuite } from './rebindSuite'
 import { frankingSuite } from './frankingSuite'
 import { notificationSuite } from './notificationSuite'
 import { welcomeQueueSuite } from './welcomeQueueSuite'
+import { deviceSyncSuite } from './deviceSyncSuite'
 
 flowSuite('web', webProvider)
 frankingSuite('web')
@@ -22,3 +23,4 @@ callSuite('web') // E8; beforeEach ve sunucu flowSuite'ten gelir
 identitySuite('web') // E7; beforeEach ve sunucu flowSuite'ten gelir
 localSearchSuite('web') // E7 Parça B
 welcomeQueueSuite('web') // C77; beforeEach ve sunucu flowSuite'ten gelir
+deviceSyncSuite('web') // E9 adım 1; beforeEach ve sunucu flowSuite'ten gelir

@@ -20,6 +20,11 @@ export const E2EE_KEY_PACKAGES_PENDING_MAX = 100;
 export const E2EE_CLAIM_MAX_DEVICES = 20;
 export const E2EE_COMMITS_PAGE = 100;
 export const E2EE_WELCOMES_PER_REQUEST = 20;
+/**
+ * E9 §3: `needs-sync` tek çağrıda en çok bu kadar kanal döner. 50 değil 20: her kanal en az bir KeyPackage claim'i
+ * ister ve claim kullanıcı başına 30/dk ile sınırlı; kalanlar sonraki açılışta gelir.
+ */
+export const E2EE_NEEDS_SYNC_MAX = 20;
 
 /** base64 metin uzunluğu sınırları (karakter). */
 export const E2EE_CIPHERTEXT_MAX_B64 = 32 * 1024;

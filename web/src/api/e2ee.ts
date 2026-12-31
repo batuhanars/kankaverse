@@ -65,6 +65,7 @@ export const e2eeApi = {
       ...(lastResort ? { lastResort } : {}),
     }),
   channelState: (channelId: string) => http.get<E2eeChannelState>(`/e2ee/channels/${channelId}`),
+  needsSync: () => http.get<{ channelIds: string[] }>('/e2ee/channels/needs-sync'),
   claim: (channelId: string, deviceIds: string[]) =>
     http.post<{ deviceId: string; keyPackage: string }[]>(
       `/e2ee/channels/${channelId}/key-packages/claim`,

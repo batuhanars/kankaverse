@@ -14,6 +14,8 @@ import { devicesOf, type ChannelDevices } from './registry'
 /** Çalışan işlemin elindeki kanal cihaz listesi; conflict/yenileme sonrası tazelenir. */
 export interface ChannelView {
   devices: ChannelDevices
+  /** Doluysa commit işleme ve üretme bu epoch'ta durur (okunmamış mesaj koruması, E9). */
+  maxEpoch?: number
 }
 
 export const isUntrusted = (e: unknown): boolean =>
@@ -66,24 +68,30 @@ const serverTime = (row: E2eeCommitRow): number | undefined => {
   return Number.isNaN(t) ? undefined : t
 }
 
-/** Grubu sunucunun epoch'una getirir; her adım sonrası durum diske yazılır. */
+/**
+ * Grubu sunucunun epoch'una (ya da `view.maxEpoch`'a) getirir; her adım sonrası durum diske yazılır.
+ * `afterRow`: her commit'ten sonra çağrılır (o epoch'un mesajları anahtar silinmeden çözülsün).
+ */
 export async function catchUp(
   ctx: E2eeContext,
   channelId: string,
   group: Group,
   view: ChannelView,
+  afterRow?: () => Promise<void>,
 ) {
-  while (group.isActive) {
+  const ceiling = view.maxEpoch ?? Infinity
+  while (group.isActive && group.epoch < ceiling) {
     const { data } = await ctx.api.commits(channelId, group.epoch)
     // İlk satır tam bizim epoch'umuz olmalı; boşluk varsa (geçmiş eksik) uydurma yapma, dur.
     if (data.length === 0 || data[0].epoch !== group.epoch) return
     for (const row of data) {
-      if (row.epoch !== group.epoch) break
+      if (row.epoch !== group.epoch || group.epoch >= ceiling) break
       const before = new Set(group.memberDeviceIds())
       const { removed } = await applyRow(ctx, channelId, group, row, view)
       await ctx.store.saveGroup(channelId, group)
       if (removed) return ctx.warn(channelId, 'removed')
       await observeLeaves(ctx, channelId, group, view.devices, before, serverTime(row)) // E2 §3.3 "yeni cihaz eklendi"
+      await afterRow?.()
     }
   }
 }

@@ -21,6 +21,7 @@ import { E2eeExistsService } from './e2ee-exists.service';
 import { E2eeEnabledGuard } from './e2ee-enabled.guard';
 import { E2eeFlagService } from './e2ee-flag.service';
 import { E2eeGroupsService } from './e2ee-groups.service';
+import { E2eeNeedsSyncService } from './e2ee-needs-sync.service';
 import { E2eeParkedService } from './e2ee-parked.service';
 import { E2eeRebindService } from './e2ee-rebind.service';
 import {
@@ -47,6 +48,7 @@ export class E2eeController {
     private exists: E2eeExistsService,
     private rebinder: E2eeRebindService,
     private parked: E2eeParkedService,
+    private pending: E2eeNeedsSyncService,
   ) {}
 
   @Get('status')
@@ -142,6 +144,17 @@ export class E2eeController {
     @Body() dto: ClaimKeyPackagesDto,
   ) {
     return this.claims.claim(user.id, channelId, dto.deviceIds);
+  }
+
+  // 🔴 `channels/:channelId` yolundan ÖNCE durmalı, yoksa 'needs-sync' kanal kimliği sanılır.
+  @Get('channels/needs-sync')
+  @UseGuards(E2eeEnabledGuard, UserThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'E9: bu cihazın grubunda olduğu, eksik üye cihazı bulunan kanallar (en çok 20)',
+  })
+  needsSync(@CurrentUser() user: RequestUser) {
+    return this.pending.list(user);
   }
 
   @Get('channels/:channelId')
