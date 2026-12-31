@@ -4728,5 +4728,5 @@ başka bir sebeple (ör. D62 arama reddetme) zaten geçilecekse aynı turda çö
 - [x] api: push commit penceresi kalktı; e2ee-client: bilinen commit atlanır
 - [x] web + mobil: DM listesi önizlemesi geçici hatada yeniden denenir
 - [x] mobil: hedef seçici güvenli alan payı; `keyboard-resize` modülü (klavye emoji paneli)
-- [ ] R7 sahip diff onayı → commit + deploy
-- [ ] yeni AAB + sahip cihaz turu (bildirim metni, DM listesi, emoji paneli, "Nereye gönderilsin?")
+- [x] R7 sahip diff onayı → commit + deploy
+- [x] yeni AAB + sahip cihaz turu (bildirim metni, DM listesi, emoji paneli, "Nereye gönderilsin?")
