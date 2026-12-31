@@ -11,6 +11,9 @@ import { aiVideoFailText } from './aiVideoErrors';
 /** Presigned adres 15 dk; 10 dk sonra satırı tazele (web ile aynı). */
 const STALE_MS = 10 * 60 * 1000;
 
+/** Süren eylem; önizleme düğmesi ve hedef seçici buna göre döner ve metnini değiştirir (web ile aynı). */
+export type AiVideoPhase = 'saving' | 'sending' | 'preparing';
+
 type UsedVideo = Extract<PickedProfileMedia, { kind: 'video' }>;
 
 interface Options {
@@ -60,6 +63,23 @@ export function useAiVideoActions({ mode, setBusy, setError, onSend, onUse }: Op
   const [row, setRow] = useState<AiVideoDto | null>(null);
   const openedAt = useRef(0);
   const gallery = useGalleryDownload();
+  const [phase, setPhase] = useState<AiVideoPhase | null>(null);
+  const running = useRef(false);
+
+  /** Eylemi adıyla çalıştırır; biri sürerken ikincisi başlamaz (yavaş ağda çift gönderim olmaz). */
+  async function withPhase(first: AiVideoPhase, run: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setPhase(first);
+    try {
+      await run();
+    } finally {
+      running.current = false;
+      setBusy(false);
+      setPhase(null);
+    }
+  }
 
   function show(next: AiVideoDto | null) {
     setRow(next);
@@ -90,48 +110,53 @@ export function useAiVideoActions({ mode, setBusy, setError, onSend, onUse }: Op
   const saveRow = (r: AiVideoDto) =>
     r.downloadUrl ? gallery.run(async () => r.downloadUrl!, `kv-ai-${r.id}.mp4`) : Promise.resolve(false);
 
-  async function save() {
-    const r = await currentRow();
-    if (r) await saveRow(r);
+  function save() {
+    return withPhase('saving', async () => {
+      const r = await currentRow();
+      if (r) await saveRow(r);
+    });
   }
 
   async function primary() {
     if (mode === 'view') return; // C49 R1: view'da birincil düğme hedef seçiciyi açar (SheetBody), gönderim `sendTo`
-    const r = await currentRow();
-    if (!r) return;
-    setBusy(true);
     setError('');
-    try {
-      if (mode === 'media') {
-        onUse(await downloadForClip(r));
-        return;
+    await withPhase(mode === 'media' ? 'preparing' : 'saving', async () => {
+      try {
+        const r = await currentRow();
+        if (!r) return;
+        if (mode === 'media') {
+          onUse(await downloadForClip(r));
+          return;
+        }
+        const { attachmentId } = await aiVideoApi.createAttachment(r.id);
+        await saveRow(r); // galeri kaydı gönderimi engellemez (izin reddi ya da hata olsa da ek gider)
+        onSend(attachmentId); // buradan sonrası mesaj kutusunun kendi "gönderiliyor" durumu
+      } catch (e) {
+        setError(mode === 'media' ? t('aiVideo.errors.download') : aiVideoFailText(e));
       }
-      const { attachmentId } = await aiVideoApi.createAttachment(r.id);
-      await saveRow(r); // galeri kaydı gönderimi engellemez (izin reddi ya da hata olsa da ek gider)
-      onSend(attachmentId);
-    } catch (e) {
-      setError(mode === 'media' ? t('aiVideo.errors.download') : aiVideoFailText(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   /**
    * C49 R1: view kipinde seçilen hedefe gönderim. Chat kipiyle aynı iki adım (ek oluştur + galeriye kaydet),
-   * sonra mesaj gönderme çağrısı hedef kanal kimliğiyle (`sendMessage` (şifreli DM'de şifreler), yeni uç yok). Hata metnini döner.
+   * sonra mesaj gönderme çağrısı hedef kanal kimliğiyle (`sendMessage` (şifreli DM'de şifreler), yeni uç yok).
+   * Başarıda `onSent`, hatada `onFail(metin)`.
    */
-  async function sendTo(channelId: string): Promise<string | null> {
-    const r = await currentRow();
-    if (!r) return null;
-    try {
-      const { attachmentId } = await aiVideoApi.createAttachment(r.id);
-      await saveRow(r);
-      await sendMessage(channelId, '', undefined, [attachmentId]);
-      return null;
-    } catch (e) {
-      return aiVideoFailText(e);
-    }
+  function sendTo(channelId: string, onSent: () => void, onFail: (message: string) => void) {
+    return withPhase('saving', async () => {
+      try {
+        const r = await currentRow();
+        if (!r) return;
+        const { attachmentId } = await aiVideoApi.createAttachment(r.id);
+        await saveRow(r);
+        setPhase('sending');
+        await sendMessage(channelId, '', undefined, [attachmentId]);
+        onSent();
+      } catch (e) {
+        onFail(aiVideoFailText(e));
+      }
+    });
   }
 
-  return { row, show, showFresh, save, primary, sendTo, savingGallery: gallery.saving };
+  return { row, show, showFresh, save, primary, sendTo, phase };
 }

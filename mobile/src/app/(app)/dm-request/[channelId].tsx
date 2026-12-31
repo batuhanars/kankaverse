@@ -23,7 +23,9 @@ export default function DmRequestDetailScreen() {
   const router = useRouter();
   const { channelId } = useLocalSearchParams<{ channelId: string }>();
   const item = useDmStore((s) => s.requests.find((r) => r.channelId === channelId) ?? null);
-  const [acting, setActing] = useState(false);
+  /** Süren eylem: yalnız basılan düğme döner. */
+  const [action, setAction] = useState<'accept' | 'reject' | 'block' | null>(null);
+  const acting = action !== null;
   const [confirmBlock, setConfirmBlock] = useState(false);
   /** Ekrandan kendi eylemimizle çıkıyoruz: istek listeden düşünce ikinci kez geri gidilmesin. */
   const leaving = useRef(false);
@@ -59,7 +61,7 @@ export default function DmRequestDetailScreen() {
 
   async function accept() {
     if (!item) return;
-    setActing(true);
+    setAction('accept');
     // Eylem bitince store isteği düşürür; o an "başka cihazda çözüldü" efekti geri gitmesin diye önceden.
     leaving.current = true;
     try {
@@ -68,13 +70,13 @@ export default function DmRequestDetailScreen() {
     } catch (e) {
       leaving.current = false;
       showToast(extractErrorMessage(e));
-      setActing(false);
+      setAction(null);
     }
   }
 
   async function reject(block: boolean) {
     if (!item) return;
-    setActing(true);
+    setAction(block ? 'block' : 'reject');
     leaving.current = true; // bkz. accept
     try {
       await useDmStore.getState().rejectRequest(item.channelId, block);
@@ -83,7 +85,7 @@ export default function DmRequestDetailScreen() {
     } catch (e) {
       leaving.current = false;
       showToast(extractErrorMessage(e));
-      setActing(false);
+      setAction(null);
       setConfirmBlock(false);
     }
   }
@@ -125,14 +127,22 @@ export default function DmRequestDetailScreen() {
             onPress={() => void accept()}
             style={[styles.acceptButton, acting && styles.disabled]}
           >
-            <Text style={styles.acceptText}>{t('messageRequests.accept')}</Text>
+            {action === 'accept' ? (
+              <ActivityIndicator color={theme.colors.textPrimary} />
+            ) : (
+              <Text style={styles.acceptText}>{t('messageRequests.accept')}</Text>
+            )}
           </Pressable>
           <Pressable
             disabled={acting}
             onPress={() => void reject(false)}
             style={[styles.rejectButton, acting && styles.disabled]}
           >
-            <Text style={styles.rejectText}>{t('messageRequests.reject')}</Text>
+            {action === 'reject' ? (
+              <ActivityIndicator color={theme.colors.textPrimary} />
+            ) : (
+              <Text style={styles.rejectText}>{t('messageRequests.reject')}</Text>
+            )}
           </Pressable>
         </View>
         {/* Görsel ağırlığı Reddet'ten DÜŞÜK: tehlike renginde düz metin, ama 44dp dokunma hedefi. */}

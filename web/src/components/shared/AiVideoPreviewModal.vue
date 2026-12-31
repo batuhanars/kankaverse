@@ -11,11 +11,15 @@ import KvModal from '@/components/ui/KvModal.vue'
 import KvButton from '@/components/ui/KvButton.vue'
 import AiVideoResultActions from '@/components/shared/AiVideoResultActions.vue'
 import type { AiVideoDto } from '@/api/aiVideo'
+import type { AiVideoPhase } from '@/composables/useAiVideo'
 
 const props = defineProps<{
   row: AiVideoDto
   mode: 'chat' | 'media' | 'view'
   busy: boolean
+  /** Süren eylem: ilgili düğme döner ve ne yaptığını yazar. */
+  phase: AiVideoPhase | null
+  deleting: boolean
   error: string
   modelLabel?: string
 }>()
@@ -72,9 +76,11 @@ const meta = computed(() =>
       >
         <p v-if="error" class="text-[13px]" style="color: var(--kv-danger);">{{ error }}</p>
         <div class="flex flex-wrap items-center gap-2">
-          <AiVideoResultActions :mode="mode" :busy="busy" @save="emit('save')" @primary="emit('primary')" />
-          <KvButton variant="ghost" :disabled="busy" @click="emit('new')">{{ t('aiVideo.newOne') }}</KvButton>
-          <KvButton variant="danger" :disabled="busy" @click="emit('delete')">{{ t('aiVideo.delete') }}</KvButton>
+          <AiVideoResultActions :mode="mode" :busy="busy || deleting" :phase="phase" @save="emit('save')" @primary="emit('primary')" />
+          <KvButton variant="ghost" :disabled="busy || deleting" @click="emit('new')">{{ t('aiVideo.newOne') }}</KvButton>
+          <KvButton variant="danger" :disabled="busy" :loading="deleting" @click="emit('delete')">
+            {{ deleting ? t('aiVideo.deleting') : t('aiVideo.delete') }}
+          </KvButton>
         </div>
       </div>
     </div>

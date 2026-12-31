@@ -6,9 +6,11 @@ import { ShareTargetList, type ShareTarget } from '../share/ShareTargetList';
 import { sheetBottomPadding } from '../home/sheetInsets';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
+import type { AiVideoPhase } from './useAiVideoActions';
 
 interface Props {
-  sending: boolean;
+  /** Süren adım: düğme döner ve "Kaydediliyor..." / "Gönderiliyor..." yazar. */
+  phase: AiVideoPhase | null;
   error: string;
   /** Klavye açıkken gezinme çubuğu payı verilmez (klavye zaten örtüyor). */
   keyboardVisible: boolean;
@@ -21,9 +23,10 @@ interface Props {
  * yerine sayfanın İÇİNDE tam kaplayan katman olarak çizilir (Android'de iç içe Modal klavye/geri tuşu
  * sorunları çıkarır). Liste C41'in `ShareTargetList`i, değiştirilmeden.
  */
-export function AiVideoTargetPicker({ sending, error, keyboardVisible, onSend, onClose }: Props) {
+export function AiVideoTargetPicker({ phase, error, keyboardVisible, onSend, onClose }: Props) {
   // Katman tam ekran: üstte durum çubuğu, altta gezinme tuşları payı ister.
   const insets = useSafeAreaInsets();
+  const sending = phase !== null;
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState<ShareTarget | null>(null);
   return (
@@ -54,12 +57,10 @@ export function AiVideoTargetPicker({ sending, error, keyboardVisible, onSend, o
           disabled={!target || sending}
           style={[styles.send, (!target || sending) && styles.off]}
           accessibilityRole="button"
+          accessibilityState={{ disabled: !target || sending, busy: sending }}
         >
-          {sending ? (
-            <ActivityIndicator color={theme.colors.textPrimary} />
-          ) : (
-            <Text style={styles.sendText}>{t('aiVideo.saveAndSend')}</Text>
-          )}
+          {phase ? <ActivityIndicator size="small" color={theme.colors.textPrimary} /> : null}
+          <Text style={styles.sendText}>{t(phase ? `aiVideo.${phase}` : 'aiVideo.saveAndSend')}</Text>
         </Pressable>
       </View>
     </View>
@@ -101,6 +102,8 @@ const styles = StyleSheet.create({
   },
   error: { color: theme.colors.danger, fontSize: theme.fontSize.sm },
   send: {
+    flexDirection: 'row',
+    gap: 8,
     minHeight: theme.layout.inputMinHeight,
     alignItems: 'center',
     justifyContent: 'center',

@@ -71,6 +71,8 @@ export function ProfileSheet({ userId, username, avatarUrl, guildId, onClose, on
   const [loadError, setLoadError] = useState('');
   const [layer, setLayer] = useState<Layer>('profile');
   const [busy, setBusy] = useState(false);
+  /** Şeritte dönen aksiyon; `busy` ile birlikte anlamlı. */
+  const [stripKey, setStripKey] = useState<'message' | 'add' | null>(null);
   const [actionError, setActionError] = useState('');
   const [requestSent, setRequestSent] = useState(false);
 
@@ -120,6 +122,7 @@ export function ProfileSheet({ userId, username, avatarUrl, guildId, onClose, on
   }
 
   async function doSendRequest() {
+    setStripKey('add');
     setBusy(true);
     setActionError('');
     try {
@@ -136,6 +139,7 @@ export function ProfileSheet({ userId, username, avatarUrl, guildId, onClose, on
 
   /** Engel kaldırma onaysız (web ile aynı) — ⋯ menüsünden profil paneline dönülür, panel açık kalır. */
   async function doUnblock() {
+    setStripKey(null);
     setBusy(true);
     setActionError('');
     setLayer('profile');
@@ -153,6 +157,7 @@ export function ProfileSheet({ userId, username, avatarUrl, guildId, onClose, on
   /** "Mesaj" — kanal zaten varsa sunucu MEVCUT olanı döner (kopya açmaz, bkz. `dmApi.createChannel`).
    *  Kapı `canMessage` (sunucudaki `canDm`) — istemci burada kendi kararını vermiyor. */
   async function doMessage() {
+    setStripKey('message');
     setBusy(true);
     setActionError('');
     try {
@@ -292,7 +297,9 @@ export function ProfileSheet({ userId, username, avatarUrl, guildId, onClose, on
                 card={card}
                 identityFooter={
                   <>
-                    <ProfileActionStrip actions={stripActions} disabled={busy} />
+                    <ProfileActionStrip actions={stripActions} disabled={busy} busyKey={busy ? stripKey : null} />
+                    {/* Engeli kaldır ⋯ menüsünden gelir, menü kapandığı için dönecek düğmesi yok. */}
+                    {busy && !stripKey ? <ActivityIndicator color={theme.colors.accent500} /> : null}
                     {/* Gönderim sonrası düğme yerini bilgi metnine bırakır — sunucu durumu
                         değişti, sessizce kaybolması kullanıcıyı şüphede bırakırdı. */}
                     {showPending ? <Text style={styles.pendingText}>{t('friends.requestSent')}</Text> : null}

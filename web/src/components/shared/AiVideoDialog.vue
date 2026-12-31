@@ -68,6 +68,7 @@ const refs = ai.refs
 const view = ref<'form' | 'preview'>('form')
 const previewRow = ref<AiVideoDto | null>(null)
 const picking = ref(false) // C49 R1: view kipinde hedef seçici açık
+const sendingTo = ref<string | null>(null) // seçicide dönen satır
 let previewOpenedAt = 0
 // 2026-11-22: önizleme "Son üretimler"den açıldıysa kapatınca arkadaki forma dönülür (tüm diyalog kapanmaz)
 const previewFromList = ref(false)
@@ -125,9 +126,11 @@ async function currentRow(): Promise<AiVideoDto | null> {
   return fresh
 }
 
-async function onSave() {
-  const row = await currentRow()
-  if (row) ai.save(row)
+function onSave() {
+  return ai.withPhase('saving', async () => {
+    const row = await currentRow()
+    if (row) await ai.save(row)
+  })
 }
 
 // C49: açık diyalog sayacı (AI_VIDEO_* masaüstü bildirimi açıkken bastırılır) + bildirimden gelen satırı aç.
@@ -190,20 +193,22 @@ async function onClear() {
 }
 
 /** Kullan (media): önizlenen satırın videosu → File → çağıran. Kaydet ve gönder (chat): ek üret → çağıran gönderir. */
-async function onPrimary() {
-  const row = await currentRow()
-  if (!row) return
+function onPrimary() {
   if (props.mode === 'view') {
     picking.value = true // C49 R1: önce hedef seçilir; gönderim onPickTarget'ta
     return
   }
-  if (props.mode === 'media') {
-    const file = await ai.toFile(row)
-    if (file) emit('use', file)
-    return
-  }
-  const id = await ai.saveAndAttach(row)
-  if (id) emit('send', id)
+  return ai.withPhase(props.mode === 'media' ? 'preparing' : 'sending', async () => {
+    const row = await currentRow()
+    if (!row) return
+    if (props.mode === 'media') {
+      const file = await ai.toFile(row)
+      if (file) emit('use', file)
+      return
+    }
+    const id = await ai.saveAndAttach(row)
+    if (id) emit('send', id)
+  })
 }
 
 /**
@@ -211,8 +216,16 @@ async function onPrimary() {
  * Kapılar sunucuda; ret mesajı toast'ta, seçici açık kalır.
  */
 async function onPickTarget(channelId: string) {
-  const row = previewRow.value
-  if (!row || ai.busy.value) return
+  if (ai.busy.value) return
+  sendingTo.value = channelId
+  // Mesaj gönderimi de aynı kilidin içinde: yavaş ağda ikinci tıklama videoyu iki kez göndermesin.
+  await ai.withPhase('sending', () => sendToTarget(channelId))
+  sendingTo.value = null
+}
+
+async function sendToTarget(channelId: string) {
+  const row = await currentRow()
+  if (!row) return
   const attachmentId = await ai.saveAndAttach(row)
   if (!attachmentId) {
     if (ai.error.value) toast.error(ai.error.value)
@@ -235,6 +248,8 @@ async function onPickTarget(channelId: string) {
     :row="previewRow"
     :mode="mode"
     :busy="ai.busy.value"
+    :phase="ai.phase.value"
+    :deleting="ai.deletingId.value === previewRow.id"
     :error="ai.error.value"
     :model-label="modelLabel"
     @close="closePreview"
@@ -246,6 +261,7 @@ async function onPickTarget(channelId: string) {
   <AiVideoSendTargetModal
     v-if="picking && view === 'preview' && previewRow"
     :busy="ai.busy.value"
+    :sending-id="sendingTo"
     @close="picking = false"
     @pick="onPickTarget"
   />
@@ -337,6 +353,8 @@ async function onPickTarget(channelId: string) {
       <AiVideoRecentList
         :rows="otherRecent"
         :status-label="ai.statusLabel"
+        :deleting-id="ai.deletingId.value"
+        :clearing="ai.clearing.value"
         @open="onRecent"
         @remove="onRemove"
         @clear="onClear"
@@ -364,7 +382,7 @@ async function onPickTarget(channelId: string) {
           :estimate-failed="form.estimateFailed.value"
           :can-submit="canSubmit"
           :in-progress="ai.inProgress.value"
-          :busy="ai.busy.value"
+          :busy="ai.busy.value && !ai.phase.value"
           :locked="ai.locked.value"
           :invite-code="form.options.value?.accessInviteCode ?? null"
           :grant="form.options.value?.grant ?? null"

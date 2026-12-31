@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '@/api/auth'
@@ -26,22 +27,34 @@ async function load() {
   }
 }
 
+// Süren sonlandırma: oturum kimliği ya da "diğerleri".
+const terminating = ref<string | null>(null)
+const OTHERS = 'others'
+
 async function terminate(id: string) {
+  if (terminating.value) return
+  terminating.value = id
   try {
     await authApi.deleteSession(id)
     sessions.value = sessions.value.filter((s) => s.id !== id)
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     error.value = err.response?.data?.message ?? t('common.error')
+  } finally {
+    terminating.value = null
   }
 }
 
 async function terminateOthers() {
+  if (terminating.value) return
+  terminating.value = OTHERS
   try {
     await authApi.revokeOtherSessions()
     sessions.value = sessions.value.filter((s) => s.current)
   } catch {
     error.value = t('common.error')
+  } finally {
+    terminating.value = null
   }
 }
 
@@ -105,6 +118,8 @@ onMounted(() => {
       <KvButton
         v-if="sessions.filter(s => !s.current).length > 0"
         variant="ghost"
+        :disabled="terminating !== null"
+        :loading="terminating === OTHERS"
         @click="terminateOthers"
       >
         {{ t('security.sessions.terminateOthers') }}
@@ -143,10 +158,12 @@ onMounted(() => {
         </div>
         <button
           v-if="!session.current"
-          class="text-[12px] cursor-pointer hover:underline shrink-0"
+          class="inline-flex items-center gap-1.5 text-[12px] cursor-pointer hover:underline shrink-0 disabled:opacity-50"
           style="color: var(--kv-danger);"
+          :disabled="terminating !== null"
           @click="terminate(session.id)"
         >
+          <KvSpinner v-if="terminating === session.id" :size="12" />
           {{ t('security.sessions.terminate') }}
         </button>
       </div>

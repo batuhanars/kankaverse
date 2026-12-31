@@ -4,6 +4,7 @@
  * mesaj iletme ve yapay zeka video gönderimi aynı listeyi kullanır. Yalnız seçimi emit eder; gönderim çağırandadır.
  * İkisi de ortam metin kanallarını listeler (iletme 2026-11-24'ten beri); seçim modunda kanallar da seçilebilir.
  */
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDmStore } from '@/stores/dm'
@@ -156,7 +157,7 @@ onMounted(() => {
           class="shrink-0 text-[12px] font-medium"
           style="color: var(--kv-online, #3DB46E);"
         >{{ props.sentLabel }}</span>
-        <span v-else-if="props.sendingId === c.id" class="shrink-0 text-[12px]" style="color: var(--kv-text-muted);">…</span>
+        <KvSpinner v-else-if="props.sendingId === c.id" style="color: var(--kv-text-muted);" />
         <span
           v-else-if="props.selectable"
           class="shrink-0 w-5 h-5 rounded-full border flex items-center justify-center"
@@ -186,6 +187,7 @@ onMounted(() => {
             class="shrink-0 text-[12px] font-medium"
             style="color: var(--kv-online, #3DB46E);"
           >{{ props.sentLabel }}</span>
+          <KvSpinner v-else-if="props.sendingId === c.id" style="color: var(--kv-text-muted);" />
           <span
             v-else-if="props.selectable"
             class="shrink-0 w-5 h-5 rounded-full border flex items-center justify-center"

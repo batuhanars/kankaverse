@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/theme';
 import { useToastStore } from '@/stores/toast';
@@ -22,6 +22,7 @@ export function AppToast() {
     if (!current) return;
     opacity.setValue(0);
     Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
+    if (current.durationMs === null) return;
     const timer = setTimeout(() => {
       Animated.timing(opacity, { toValue: 0, duration: FADE_MS, useNativeDriver: true }).start(
         () => hide(current.id),
@@ -40,6 +41,7 @@ export function AppToast() {
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + BOTTOM_OFFSET }]}>
       <Animated.View style={[styles.pill, { opacity }]}>
+        {current.durationMs === null ? <ActivityIndicator size="small" color={theme.colors.textPrimary} /> : null}
         <Text style={styles.message}>{current.message}</Text>
         {current.action ? (
           <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button">

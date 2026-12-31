@@ -1,6 +1,7 @@
 <!-- M6c §2/§4.2-4.3: video kartı. Küçük resim + ▶ + süre; tıklayınca kartın yerinde
      <video controls autoplay>. Aynı anda tek medya: useExclusivePlayback (sesli mesajla karşılıklı). -->
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { attachmentsApi } from '@/api/attachments'
@@ -110,10 +111,10 @@ onBeforeUnmount(() => stop(myId))
       />
       <span
         class="absolute inset-0 m-auto w-12 h-12 rounded-full flex items-center justify-center"
-        :class="loading ? 'opacity-60' : ''"
         style="background-color: rgba(0, 0, 0, 0.55); color: #fff;"
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <KvSpinner v-if="loading" :size="22" />
+        <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
         </svg>
       </span>
@@ -145,13 +146,14 @@ onBeforeUnmount(() => stop(myId))
     <button
       type="button"
       class="absolute right-2 top-2 w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
-      :class="downloading ? 'opacity-50 pointer-events-none' : ''"
+      :class="downloading ? 'pointer-events-none' : ''"
       style="background-color: rgba(0, 0, 0, 0.6); color: #fff;"
       :aria-label="t('attachment.downloadVideo')"
       :title="t('attachment.downloadVideo')"
       @click.stop="download"
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <KvSpinner v-if="downloading" :size="14" />
+      <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
       </svg>
     </button>

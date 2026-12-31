@@ -5,6 +5,7 @@
  * Gölge YOK: katman ayrımı bg + kenarlık (sol aksan şeridi tip rengiyle).
  */
 import { useI18n } from 'vue-i18n'
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { useToastStore, type ToastType } from '@/stores/toast'
 
 const { t } = useI18n()
@@ -41,8 +42,9 @@ function accentColor(type: ToastType): string {
         >
           <!-- Tip ikonu -->
           <span class="shrink-0 mt-0.5" :style="{ color: accentColor(toast.type) }">
+            <KvSpinner v-if="toast.type === 'progress'" style="color: var(--kv-text-secondary);" />
             <svg
-              v-if="toast.type === 'success'"
+              v-else-if="toast.type === 'success'"
               width="16" height="16" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
             >
@@ -87,6 +89,7 @@ function accentColor(type: ToastType): string {
 
           <!-- Kapat -->
           <button
+            v-if="toast.type !== 'progress'"
             type="button"
             class="shrink-0 flex items-center justify-center rounded-full transition-colors cursor-pointer hover:bg-[var(--kv-bg-content)]"
             style="width: 22px; height: 22px; color: var(--kv-text-muted);"

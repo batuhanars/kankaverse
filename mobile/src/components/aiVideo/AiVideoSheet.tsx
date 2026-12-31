@@ -98,7 +98,6 @@ function SheetBody({
   const welcomeCredits = useAuthStore((s) => s.user?.aiVideoWelcomeCredits ?? 0);
   const [confirmClear, setConfirmClear] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [sendingTo, setSendingTo] = useState(false);
   const [pickError, setPickError] = useState('');
   // Web 2026-11-22 düzeltmesinin karşılığı: önizleme "Son üretimler"den açıldıysa kapatınca forma dönülür
   // (sayfa kapanmaz). Bildirimden ya da yeni biten üretimden açılan önizleme sayfayı kapatır.
@@ -198,18 +197,17 @@ function SheetBody({
   }, [doneRow?.id]);
 
   /** C49 R1: seçilen hedefe gönder; başarıda seçici + sayfa kapanır, kısa bilgi. */
-  async function sendToTarget(channelId: string) {
-    setSendingTo(true);
+  function sendToTarget(channelId: string) {
     setPickError('');
-    const err = await actions.sendTo(channelId);
-    setSendingTo(false);
-    if (err) {
-      setPickError(err);
-      return;
-    }
-    setPicking(false);
-    onClose();
-    Alert.alert(t('aiVideo.sent'));
+    return actions.sendTo(
+      channelId,
+      () => {
+        setPicking(false);
+        onClose();
+        Alert.alert(t('aiVideo.sent'));
+      },
+      setPickError,
+    );
   }
 
   function newOne() {
@@ -223,8 +221,8 @@ function SheetBody({
   }
 
   async function onClear() {
-    setConfirmClear(false);
     await ai.clearAll();
+    setConfirmClear(false); // onay penceresi silme bitene kadar dönerek açık kalır
     actions.show(null);
   }
 
@@ -265,6 +263,8 @@ function SheetBody({
                 row={row}
                 mode={mode}
                 busy={ai.busy}
+                phase={actions.phase}
+                deleting={ai.deletingId === row.id}
                 error={ai.error}
                 modelLabel={modelLabel}
                 onSave={() => void actions.save()}
@@ -284,6 +284,7 @@ function SheetBody({
                 <AiVideoRecentList
                   rows={others}
                   statusLabel={ai.statusLabel}
+                  deletingId={ai.deletingId}
                   onOpen={onOpen}
                   onRemove={(id) => void onRemove(id)}
                   onClear={() => setConfirmClear(true)}
@@ -321,7 +322,7 @@ function SheetBody({
         </View>
         {picking ? (
           <AiVideoTargetPicker
-            sending={sendingTo}
+            phase={actions.phase}
             error={pickError}
             keyboardVisible={keyboard}
             onSend={(target) => void sendToTarget(target.id)}
@@ -336,6 +337,7 @@ function SheetBody({
             title={t('aiVideo.clearTitle')}
             message={t('aiVideo.clearConfirm')}
             confirmLabel={t('aiVideo.clearAll')}
+            loading={ai.clearing}
             onConfirm={() => void onClear()}
             onCancel={() => setConfirmClear(false)}
           />

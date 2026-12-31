@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -90,11 +91,12 @@ onUnmounted(() => document.removeEventListener('click', closePicker))
     </div>
     <button
       type="button"
-      class="mt-3 text-[13px] cursor-pointer underline-offset-2 hover:underline disabled:opacity-60"
+      class="mt-3 inline-flex items-center gap-1.5 text-[13px] cursor-pointer underline-offset-2 hover:underline disabled:opacity-60"
       style="color: var(--kv-text-secondary);"
       :disabled="saving"
       @click.stop="resetToDefault"
     >
+      <KvSpinner v-if="saving" :size="12" />
       {{ t('settings.quickReactions.reset') }}
     </button>
     <EmojiPicker v-if="openIndex !== null" :anchor-el="anchorEl" :track-frequent="false" @select="onPick" />

@@ -1,6 +1,7 @@
 <!-- Sprint 6.x: Görsel lightbox — uygulama içi tam ekran önizleme.
      Esc / dışına tıkla / ✕ ile kapanır. Gölge yok (tasarım sistemi). -->
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadAttachment } from '@/utils/downloadAttachment'
@@ -72,10 +73,11 @@ async function download() {
       <button
         v-if="attachmentId"
         :disabled="downloading"
-        class="absolute bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-[var(--kv-radius-sm)] text-[13px] font-medium cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-50"
+        class="absolute bottom-6 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-4 py-2 rounded-[var(--kv-radius-sm)] text-[13px] font-medium cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-50"
         style="background-color: var(--kv-bg-elevated); color: var(--kv-accent-500);"
         @click="download"
       >
+        <KvSpinner v-if="downloading" :size="14" />
         {{ t('attachment.download') }}
       </button>
     </div>

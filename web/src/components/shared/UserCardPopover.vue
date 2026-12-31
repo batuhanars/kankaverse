@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import ProfileConnections from '@/components/shared/ProfileConnections.vue'
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -244,6 +245,7 @@ async function addFriend() {
               @click.stop="addFriend"
             >
               <svg v-if="added" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <KvSpinner v-else-if="adding" />
               <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
             </button>
 
@@ -400,7 +402,10 @@ async function addFriend() {
               style="background-color: var(--kv-bg-content); color: var(--kv-text-primary); border: 1px solid var(--kv-border-subtle);"
               @keydown.enter.prevent="sendInline"
             />
-            <p v-if="card.friendStatus !== 'friends'" class="text-[11px] mt-1.5" style="color: var(--kv-text-muted);">
+            <p v-if="sending" class="flex items-center gap-1.5 text-[11px] mt-1.5" style="color: var(--kv-text-muted);">
+              <KvSpinner :size="11" />{{ t('common.sending') }}
+            </p>
+            <p v-else-if="card.friendStatus !== 'friends'" class="text-[11px] mt-1.5" style="color: var(--kv-text-muted);">
               {{ t('userCard.messageRequestHint') }}
             </p>
           </div>

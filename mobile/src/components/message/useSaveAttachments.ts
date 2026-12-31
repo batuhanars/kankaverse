@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
 import { attachmentsApi } from '@/api/attachments';
 import { t } from '@/i18n';
+import { withProgress } from '@/utils/withProgress';
 import { cachePath, downloadToLibrary, type SaveTarget } from './useSaveToGallery';
 
 /**
@@ -65,6 +66,35 @@ async function saveToFolder(dirUri: string, local: string, url: string, name: st
   await FileSystem.writeAsStringAsync(target, data, { encoding: FileSystem.EncodingType.Base64 });
 }
 
+interface PlannedSave {
+  target: SaveTarget;
+  name: string;
+  place: Place;
+}
+
+/** Sırayla kaydeder, kaç tanesinin kaydedildiğini döner. */
+async function saveEach(plan: PlannedSave[], folderUri: string | null): Promise<number> {
+  let saved = 0;
+  for (const { target, name, place } of plan) {
+    if (place === 'folder' && !folderUri) continue; // klasör seçilmedi: bu ek kaydedilmedi sayılır
+    let local: string | null = null;
+    try {
+      local = await download(target, name);
+      const { url } = await attachmentsApi.getUrl(target.id);
+      if (place === 'library') await downloadToLibrary(url, local);
+      else await saveToFolder(folderUri!, local, url, name, target.contentType);
+      saved++;
+    } catch {
+      // Tek ekin hatası diğerlerini durdurmaz; sonuç sayıyla söylenir.
+    } finally {
+      if (local) {
+        await FileSystem.deleteAsync(local.slice(0, local.lastIndexOf('/') + 1), { idempotent: true }).catch(() => {});
+      }
+    }
+  }
+  return saved;
+}
+
 export function useSaveAttachments() {
   const busyRef = useRef(false);
 
@@ -93,24 +123,8 @@ export function useSaveAttachments() {
         }
       }
 
-      let saved = 0;
-      for (const { target, name, place } of plan) {
-        if (place === 'folder' && !folderUri) continue; // klasör seçilmedi: bu ek kaydedilmedi sayılır
-        let local: string | null = null;
-        try {
-          local = await download(target, name);
-          const { url } = await attachmentsApi.getUrl(target.id);
-          if (place === 'library') await downloadToLibrary(url, local);
-          else await saveToFolder(folderUri!, local, url, name, target.contentType);
-          saved++;
-        } catch {
-          // Tek ekin hatası diğerlerini durdurmaz; sonuç sayıyla söylenir.
-        } finally {
-          if (local) {
-            await FileSystem.deleteAsync(local.slice(0, local.lastIndexOf('/') + 1), { idempotent: true }).catch(() => {});
-          }
-        }
-      }
+      // Seçim modu kapandığı için ekranda düğme kalmıyor: sürdüğü toast'tan görünür.
+      const saved = await withProgress(t('select.saving'), () => saveEach(plan, folderUri));
       if (saved === 0) Alert.alert(t('mobile.media.saveFailed'));
       else if (saved === targets.length) Alert.alert(t('select.savedCount', { n: saved }));
       else Alert.alert(t('select.savedPartial', { n: saved, total: targets.length }));

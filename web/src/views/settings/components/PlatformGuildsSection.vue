@@ -4,6 +4,7 @@
  * Keşfet'e açık olmayan test ortamlarını da gösterir; üye olarak katılınabilir, silinebilir
  * (soft-delete, onay penceresi ile).
  */
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminApi } from '@/api/admin'
@@ -204,11 +205,12 @@ async function confirmDelete() {
         <div class="w-full md:w-[110px] shrink-0 flex items-center gap-1 md:justify-end">
           <button
             type="button"
-            class="text-[12px] font-medium px-2.5 py-1.5 rounded-[var(--kv-radius-sm)] cursor-pointer transition-colors hover:bg-[var(--kv-bg-elevated)] disabled:opacity-50"
+            class="inline-flex items-center gap-1.5 text-[12px] font-medium px-2.5 py-1.5 rounded-[var(--kv-radius-sm)] cursor-pointer transition-colors hover:bg-[var(--kv-bg-elevated)] disabled:opacity-50"
             style="color: var(--kv-accent-500);"
             :disabled="joiningId !== null"
             @click="joinGuild(g)"
           >
+            <KvSpinner v-if="joiningId === g.id" :size="12" />
             {{ t('admin.guilds.join') }}
           </button>
           <button

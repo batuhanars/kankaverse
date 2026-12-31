@@ -5,11 +5,15 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import type { AiVideoDto } from '@/api/aiVideo';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
+import type { AiVideoPhase } from './useAiVideoActions';
 
 interface Props {
   row: AiVideoDto;
   mode: 'chat' | 'media' | 'view';
   busy: boolean;
+  /** Süren eylem: yalnız ilgili düğme döner ve ne yaptığını yazar (yavaş ağda belli olsun). */
+  phase: AiVideoPhase | null;
+  deleting: boolean;
   error: string;
   modelLabel?: string;
   onSave: () => void;
@@ -50,12 +54,53 @@ function CopyPrompt({ text }: { text: string }) {
   );
 }
 
+interface ActionProps {
+  label: string;
+  /** Doluysa düğme dönüyor demektir; etiket yerine bu metin yazar. */
+  activeLabel?: string | null;
+  disabled: boolean;
+  kind: 'ghost' | 'primary' | 'danger';
+  onPress: () => void;
+}
+
+function ActionButton({ label, activeLabel, disabled, kind, onPress }: ActionProps) {
+  const textStyle = styles[`${kind}Text`];
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.btn, styles[kind], disabled && !activeLabel && styles.off]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled, busy: !!activeLabel }}
+    >
+      {activeLabel ? <ActivityIndicator size="small" color={textStyle.color} /> : null}
+      <Text style={textStyle}>{activeLabel ?? label}</Text>
+    </Pressable>
+  );
+}
+
 /**
  * TEK videonun önizlemesi + düğmeleri (web `AiVideoPreviewModal`, C14b §4b-5). Düğmeler yalnız `row`a
  * bağlıdır; ekranda aynı anda başka videonun düğmesi bulunmaz (form bu görünümde kapalıdır).
  * Sohbetten: Galeriye kaydet + Kaydet ve gönder. Profil/ortam görselinden: Galeriye kaydet + Kullan.
  */
-export function AiVideoPreview({ row, mode, busy, error, modelLabel, onSave, onPrimary, onNew, onDelete }: Props) {
+export function AiVideoPreview({
+  row,
+  mode,
+  busy,
+  phase,
+  deleting,
+  error,
+  modelLabel,
+  onSave,
+  onPrimary,
+  onNew,
+  onDelete,
+}: Props) {
+  const locked = busy || deleting;
+  // Hangi düğmeye basıldı: sohbette iki eylem de "Kaydediliyor..." ile başlar, yalnız basılan dönsün.
+  const [pressed, setPressed] = useState<'save' | 'primary'>('save');
+  const active = phase ? t(`aiVideo.${phase}`) : null;
   const meta = [modelLabel || row.model, t('aiVideo.durationOption', { sec: row.durationS }), row.resolution].join(' · ');
   return (
     <View style={styles.wrap}>
@@ -67,22 +112,34 @@ export function AiVideoPreview({ row, mode, busy, error, modelLabel, onSave, onP
       <Text style={styles.meta}>{meta}</Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.actions}>
-        <Pressable onPress={onSave} disabled={busy} style={[styles.btn, styles.ghost, busy && styles.off]} accessibilityRole="button">
-          <Text style={styles.ghostText}>{t('mobile.media.save')}</Text>
-        </Pressable>
-        <Pressable onPress={onPrimary} disabled={busy} style={[styles.btn, styles.primary, busy && styles.off]} accessibilityRole="button">
-          {busy ? (
-            <ActivityIndicator color={theme.colors.textPrimary} />
-          ) : (
-            <Text style={styles.primaryText}>{t(mode === 'media' ? 'aiVideo.useAsMedia' : 'aiVideo.saveAndSend')}</Text>
-          )}
-        </Pressable>
-        <Pressable onPress={onNew} disabled={busy} style={[styles.btn, styles.ghost, busy && styles.off]} accessibilityRole="button">
-          <Text style={styles.ghostText}>{t('aiVideo.newOne')}</Text>
-        </Pressable>
-        <Pressable onPress={onDelete} disabled={busy} style={[styles.btn, styles.danger, busy && styles.off]} accessibilityRole="button">
-          <Text style={styles.dangerText}>{t('aiVideo.delete')}</Text>
-        </Pressable>
+        <ActionButton
+          kind="ghost"
+          label={t('mobile.media.save')}
+          activeLabel={pressed === 'save' ? active : null}
+          disabled={locked}
+          onPress={() => {
+            setPressed('save');
+            onSave();
+          }}
+        />
+        <ActionButton
+          kind="primary"
+          label={t(mode === 'media' ? 'aiVideo.useAsMedia' : 'aiVideo.saveAndSend')}
+          activeLabel={pressed === 'primary' ? active : null}
+          disabled={locked}
+          onPress={() => {
+            setPressed('primary');
+            onPrimary();
+          }}
+        />
+        <ActionButton kind="ghost" label={t('aiVideo.newOne')} disabled={locked} onPress={onNew} />
+        <ActionButton
+          kind="danger"
+          label={t('aiVideo.delete')}
+          activeLabel={deleting ? t('aiVideo.deleting') : null}
+          disabled={locked}
+          onPress={onDelete}
+        />
       </View>
     </View>
   );
@@ -96,6 +153,8 @@ const styles = StyleSheet.create({
   error: { color: theme.colors.danger, fontSize: theme.fontSize.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   btn: {
+    flexDirection: 'row',
+    gap: 8,
     minHeight: theme.layout.inputMinHeight,
     paddingHorizontal: 16,
     alignItems: 'center',

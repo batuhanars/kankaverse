@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '@/theme';
 
@@ -12,6 +12,8 @@ export interface ProfileStripAction {
 interface Props {
   actions: ProfileStripAction[];
   disabled?: boolean;
+  /** Süren aksiyonun anahtarı: o öğenin ikonu yerine tekerlek döner. */
+  busyKey?: string | null;
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * 🔴 Yıkıcı aksiyonlar (Kankalıktan Çıkar · Engelle · Engeli Kaldır) buraya GİRMEZ: küçük ikonla
  * yanlış basmaya açık. Onlar afişin sağ üstündeki ⋯ menüsünde (sahip kararı, Discord birebir).
  */
-export function ProfileActionStrip({ actions, disabled }: Props) {
+export function ProfileActionStrip({ actions, disabled, busyKey }: Props) {
   if (actions.length === 0) return null;
 
   return (
@@ -44,7 +46,11 @@ export function ProfileActionStrip({ actions, disabled }: Props) {
           accessibilityLabel={action.label}
           style={[styles.item, disabled && styles.itemDisabled]}
         >
-          <Ionicons name={action.icon} size={20} color={theme.colors.textPrimary} />
+          {busyKey === action.key ? (
+            <ActivityIndicator size="small" color={theme.colors.textPrimary} />
+          ) : (
+            <Ionicons name={action.icon} size={20} color={theme.colors.textPrimary} />
+          )}
           <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit>
             {action.label}
           </Text>

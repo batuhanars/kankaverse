@@ -5,6 +5,10 @@ import { attachmentsApi } from '@/api/attachments'
 import { ScanStatus, type AttachmentDto } from '@/types'
 import { i18n } from '@/i18n'
 import { useToastStore } from '@/stores/toast'
+import { withProgress } from '@/utils/withProgress'
+
+/** Yavaş ağda "Kaydediliyor..." görünsün: menüden/kısayoldan başlatılan kayıtta düğme ekranda kalmıyor. */
+const saving = <T>(run: () => Promise<T>) => withProgress(i18n.global.t('select.saving'), run)
 
 /**
  * Masaüstü kabuğunda (köprü varsa ve ad biliniyorsa) klasör seçtirilerek kaydedilir: kabuğun gezinme koruması
@@ -13,6 +17,10 @@ import { useToastStore } from '@/stores/toast'
 export async function downloadAttachment(id: string, filename?: string): Promise<void> {
   if (filename && window.kankaverse?.saveFilesToFolder)
     return downloadAttachments([{ id, filename }])
+  await saving(() => clickDownload(id))
+}
+
+async function clickDownload(id: string): Promise<void> {
   const res = await attachmentsApi.getDownloadUrl(id, { download: true })
   const a = document.createElement('a')
   a.href = res.data.url
@@ -42,18 +50,20 @@ export interface DownloadableRef {
  * 2026-11-29: tek ek de bu yoldan (tarayıcıya düşmesin). Tarayıcı ve eski 1.3.x kabuk bugünkü akışla sürer.
  */
 export async function downloadAttachments(atts: DownloadableRef[]): Promise<void> {
-  const save = window.kankaverse?.saveFilesToFolder
-  if (!save || atts.length === 0) {
-    for (const a of atts) await downloadAttachment(a.id)
-    return
-  }
-  const files = await Promise.all(
-    atts.map(async (a) => ({
-      url: (await attachmentsApi.getDownloadUrl(a.id, { download: true })).data.url,
-      filename: a.filename,
-    })),
-  )
-  await saveUrlsToFolder(files)
+  if (atts.length === 0) return
+  await saving(async () => {
+    if (!window.kankaverse?.saveFilesToFolder) {
+      for (const a of atts) await clickDownload(a.id)
+      return
+    }
+    const files = await Promise.all(
+      atts.map(async (a) => ({
+        url: (await attachmentsApi.getDownloadUrl(a.id, { download: true })).data.url,
+        filename: a.filename,
+      })),
+    )
+    await saveViaShell(files)
+  })
 }
 
 /**
@@ -63,12 +73,18 @@ export async function downloadAttachments(atts: DownloadableRef[]): Promise<void
 export async function saveUrlsToFolder(
   files: { url: string; filename: string }[],
 ): Promise<boolean> {
+  if (!window.kankaverse?.saveFileAs && !window.kankaverse?.saveFilesToFolder) return false
+  return saving(() => saveViaShell(files))
+}
+
+async function saveViaShell(files: { url: string; filename: string }[]): Promise<boolean> {
   const { t } = i18n.global
   // Tek dosya: 1.5.0+ kabukta Windows "Farklı kaydet" penceresi (ad hazır, klasördeki dosyalar görünür).
   const saveAs = window.kankaverse?.saveFileAs
   if (files.length === 1 && saveAs) {
     const one = await saveAs(files[0].url, files[0].filename)
-    if (!one.canceled && !one.saved) useToastStore().error(t('toast.saveError'))
+    if (one.saved) useToastStore().success(t('select.savedCount', { n: 1 }))
+    else if (!one.canceled) useToastStore().error(t('toast.saveError'))
     return true
   }
   const save = window.kankaverse?.saveFilesToFolder

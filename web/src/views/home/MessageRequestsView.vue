@@ -71,10 +71,12 @@ function formatTime(iso: string): string {
   return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+const accepting = ref(false)
 async function accept() {
   const ch = selected.value
   if (!ch || acting.value) return
   acting.value = true
+  accepting.value = true
   try {
     const channel = await dmStore.acceptRequest(ch.channelId)
     toast.success(t('messageRequests.accepted'))
@@ -84,23 +86,29 @@ async function accept() {
     toast.error(err.response?.data?.message ?? t('common.error'))
   } finally {
     acting.value = false
+    accepting.value = false
   }
 }
 
+const rejecting = ref(false)
 async function reject(block: boolean) {
   const ch = selected.value
   if (!ch || acting.value) return
   acting.value = true
-  showBlockConfirm.value = false
+  // "Reddet ve engelle" onay penceresinden gelir; orada pencerenin düğmesi döner.
+  rejecting.value = !block
   try {
     await dmStore.rejectRequest(ch.channelId, block)
     toast.success(block ? t('messageRequests.blocked') : t('messageRequests.rejected'))
+    showBlockConfirm.value = false
     selectedChannelId.value = null // sıradakine otomatik geçilmez (Rev.7: seçmek = görmek)
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     toast.error(err.response?.data?.message ?? t('common.error'))
   } finally {
     acting.value = false
+    rejecting.value = false
+    showBlockConfirm.value = false
   }
 }
 
@@ -113,7 +121,6 @@ async function rejectAll() {
   const ids = rejectAllIds.value
   if (!ids || acting.value) return
   acting.value = true
-  rejectAllIds.value = null
   try {
     const n = await dmStore.rejectRequestsBatch(ids)
     selectedChannelId.value = null
@@ -123,6 +130,7 @@ async function rejectAll() {
     toast.error(err.response?.data?.message ?? t('common.error'))
   } finally {
     acting.value = false
+    rejectAllIds.value = null
   }
 }
 </script>
@@ -239,8 +247,8 @@ async function rejectAll() {
 
         <!-- Aksiyonlar -->
         <div class="flex flex-wrap items-center gap-2.5">
-          <KvButton :disabled="acting" :loading="acting" @click="accept">{{ t('messageRequests.accept') }}</KvButton>
-          <KvButton variant="ghost" :disabled="acting" @click="reject(false)">{{ t('messageRequests.reject') }}</KvButton>
+          <KvButton :disabled="acting" :loading="accepting" @click="accept">{{ t('messageRequests.accept') }}</KvButton>
+          <KvButton variant="ghost" :disabled="acting" :loading="rejecting" @click="reject(false)">{{ t('messageRequests.reject') }}</KvButton>
           <button
             class="text-[14px] font-medium cursor-pointer transition-colors"
             style="color: var(--kv-danger);"

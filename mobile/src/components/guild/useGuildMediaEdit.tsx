@@ -3,6 +3,7 @@ import { t } from '@/i18n';
 import type { AnimatedTarget } from '@/api/users';
 import { guildsApi } from '@/api/guilds';
 import { extractErrorMessage } from '@/api/errors';
+import { withProgress } from '@/utils/withProgress';
 import { useAuthStore } from '@/stores/auth';
 import {
   ANIMATED_GIF_MAX_BYTES,
@@ -45,8 +46,10 @@ export function useGuildMediaEdit(
     setChoiceOpen(false);
     setError('');
     try {
-      if (choice === 'GUILD_ICON') await guildsApi.setIcon(guildId, null);
-      else await guildsApi.setBanner(guildId, null);
+      await withProgress(t('common.working'), async () => {
+        if (choice === 'GUILD_ICON') await guildsApi.setIcon(guildId, null);
+        else await guildsApi.setBanner(guildId, null);
+      });
       onChanged();
     } catch (e) {
       setError(extractErrorMessage(e));

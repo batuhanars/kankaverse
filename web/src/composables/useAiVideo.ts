@@ -31,6 +31,9 @@ const DOWNLOAD_PENDING = 'AI_VIDEO_DOWNLOAD_PENDING' // iç işaret: RUNNING sat
  * Yapay zeka video üretim akışı (Sprint C14 §3.1, C14b §3.1): oluştur (tek çağrı) → 4 sn yoklama → sonuç.
  * Yoklama bileşen sökülünce durur. Hata metni koda göre i18n'den, bilinmeyende sunucu mesajından.
  */
+/** Önizlemede süren eylem; düğme bu ada göre döner ve metnini değiştirir. */
+export type AiVideoPhase = 'saving' | 'sending' | 'preparing'
+
 export function useAiVideo() {
   const { t } = useI18n()
   const prompt = ref('')
@@ -65,6 +68,9 @@ export function useAiVideo() {
   const job = ref<AiVideoDto | null>(null)
   const recent = ref<AiVideoDto[]>([])
   const busy = ref(false)
+  const phase = ref<AiVideoPhase | null>(null)
+  const deletingId = ref<string | null>(null)
+  const clearing = ref(false)
   const now = ref(Date.now())
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let tickTimer: ReturnType<typeof setInterval> | null = null
@@ -174,8 +180,27 @@ export function useAiVideo() {
     }
   }
 
+  /**
+   * Önizleme eylemini adıyla çalıştırır: yavaş ağda hangi düğmenin sürdüğü görünsün. Biri sürerken ikincisi
+   * başlamaz (çift gönderim olmaz).
+   */
+  async function withPhase(next: AiVideoPhase, run: () => Promise<void>): Promise<void> {
+    if (busy.value) return
+    busy.value = true
+    phase.value = next
+    error.value = ''
+    try {
+      await run()
+    } finally {
+      busy.value = false
+      phase.value = null
+    }
+  }
+
   /** Tek satırı siler (onaysız). Sohbete gönderilmiş ekler etkilenmez. */
   async function remove(id: string) {
+    if (deletingId.value) return
+    deletingId.value = id
     error.value = ''
     try {
       await aiVideoApi.remove(id)
@@ -184,11 +209,14 @@ export function useAiVideo() {
       if (job.value?.id === id) reset()
     } catch (e) {
       fail(e)
+    } finally {
+      deletingId.value = null
     }
   }
 
   /** Son üretimlerin hepsini siler (çağıran onay alır). */
   async function clearAll() {
+    clearing.value = true
     error.value = ''
     try {
       await aiVideoApi.removeAll()
@@ -197,6 +225,8 @@ export function useAiVideo() {
       reset()
     } catch (e) {
       fail(e)
+    } finally {
+      clearing.value = false
     }
   }
 
@@ -223,8 +253,6 @@ export function useAiVideo() {
   /** Presigned adresten videoyu File'a çevirir (sözleşme §3.1). */
   async function toFile(row: AiVideoDto): Promise<File | null> {
     if (!row.videoUrl) return null
-    busy.value = true
-    error.value = ''
     try {
       const res = await fetch(row.videoUrl)
       if (!res.ok) throw new Error('download')
@@ -233,14 +261,17 @@ export function useAiVideo() {
     } catch {
       error.value = t('aiVideo.errors.download')
       return null
-    } finally {
-      busy.value = false
     }
   }
 
   /** Kaydet: sunucunun indirme adresi (fetch yok). Ad sunucunun Content-Disposition adıyla aynı. */
-  function save(row: AiVideoDto) {
-    if (row.downloadUrl) void saveFromUrl(row.downloadUrl, downloadName(row.createdAt))
+  async function save(row: AiVideoDto): Promise<void> {
+    if (!row.downloadUrl) return
+    try {
+      await saveFromUrl(row.downloadUrl, downloadName(row.createdAt))
+    } catch {
+      error.value = t('aiVideo.errors.download')
+    }
   }
 
   /**
@@ -262,19 +293,18 @@ export function useAiVideo() {
     return `Kankaverse YZ ${p('day')} ${p('month')} ${p('year')} ${p('hour')}.${p('minute')}.mp4`
   }
 
-  /** Kaydet ve gönder: indir + bekleyen ek üret. Dönen kimliği çağıran mevcut mesaj yoluna verir. */
+  /**
+   * Kaydet ve gönder: indir + bekleyen ek üret. Dönen kimliği çağıran mevcut mesaj yoluna verir. Kayıt gönderimi
+   * bekletmez; masaüstünde sürdüğü "Kaydediliyor..." toast'ından görünür.
+   */
   async function saveAndAttach(row: AiVideoDto): Promise<string | null> {
-    busy.value = true
-    error.value = ''
     try {
       const { data } = await aiVideoApi.createAttachment(row.id)
-      save(row)
+      void save(row)
       return data.attachmentId
     } catch (e) {
       fail(e)
       return null
-    } finally {
-      busy.value = false
     }
   }
 
@@ -298,6 +328,10 @@ export function useAiVideo() {
     job,
     recent,
     busy,
+    phase,
+    withPhase,
+    deletingId,
+    clearing,
     error,
     working,
     inProgress,

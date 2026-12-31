@@ -35,6 +35,8 @@ export function useAiVideo() {
   const [job, setJob] = useState<AiVideoDto | null>(null);
   const [recent, setRecent] = useState<AiVideoDto[]>([]);
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   // Ek hook'u seçenekleri çağrı anında okur (seçenekler form hook'undan gelir, sıra döngüsünü kırar).
@@ -162,6 +164,8 @@ export function useAiVideo() {
 
   /** Tek satırı siler (onaysız). Sohbete gönderilmiş ekler etkilenmez. */
   async function remove(id: string) {
+    if (deletingId) return;
+    setDeletingId(id);
     setError('');
     try {
       await aiVideoApi.remove(id);
@@ -169,11 +173,14 @@ export function useAiVideo() {
       if (jobRef.current?.id === id) track(null);
     } catch (e) {
       setError(aiVideoFailText(e));
+    } finally {
+      setDeletingId(null);
     }
   }
 
   /** Son üretimlerin hepsini siler (çağıran onay alır). */
   async function clearAll() {
+    setClearing(true);
     setError('');
     try {
       await aiVideoApi.removeAll();
@@ -181,6 +188,8 @@ export function useAiVideo() {
       track(null);
     } catch (e) {
       setError(aiVideoFailText(e));
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -221,6 +230,8 @@ export function useAiVideo() {
     job,
     recent,
     busy,
+    deletingId,
+    clearing,
     setBusy,
     error,
     setError,

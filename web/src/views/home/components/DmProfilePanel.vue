@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import ProfileConnections from '@/components/shared/ProfileConnections.vue'
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -62,7 +63,7 @@ const avatarOpen = ref(false)
 
 function onOpenDm(channelId: string) {
   showFullProfile.value = false
-  router.push({ name: 'dm', params: { channelId } })
+  void router.push({ name: 'dm', params: { channelId } })
 }
 
 // ── SPRINT_DM_MENU §4 — panel aksiyonları (Kanka Ekle · Şikâyet Et) ──
@@ -211,7 +212,8 @@ watch(() => props.otherUser.id, () => {
         :disabled="addingFriend"
         @click="addFriend"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <KvSpinner v-if="addingFriend" />
+        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>
         </svg>
         <span class="text-[13px] font-semibold">{{ t('friends.add') }}</span>

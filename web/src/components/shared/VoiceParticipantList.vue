@@ -25,6 +25,7 @@ import { voiceApi } from '@/api/voice'
 import { dmApi } from '@/api/dm'
 import { friendsApi } from '@/api/friends'
 import type { ChannelDto } from '@/types'
+import { withProgress } from '@/utils/withProgress'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import UserCardPopover from '@/components/shared/UserCardPopover.vue'
 
@@ -70,7 +71,7 @@ function isBroadcasting(userId: string): boolean {
 }
 
 onMounted(() => {
-  if (!connectedHere.value) voiceStore.loadParticipants(props.channelId)
+  if (!connectedHere.value) void voiceStore.loadParticipants(props.channelId)
   voiceSubscribe(props.channelId)
 })
 onUnmounted(() => voiceUnsubscribe(props.channelId))
@@ -80,7 +81,7 @@ watch(
   (next, prev) => {
     if (prev) voiceUnsubscribe(prev)
     voiceSubscribe(next)
-    if (voiceStore.connectedChannelId !== next) voiceStore.loadParticipants(next)
+    if (voiceStore.connectedChannelId !== next) void voiceStore.loadParticipants(next)
   },
 )
 
@@ -216,7 +217,7 @@ async function ctxMoveTo(targetChannelId: string) {
   ctxMenu.value = null
   closeMoveFlyout()
   try {
-    await voiceApi.move(props.channelId, userId, targetChannelId)
+    await withProgress(t('common.working'), () => voiceApi.move(props.channelId, userId, targetChannelId))
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     toast.error(err.response?.data?.message ?? t('voice.moveFailed'))
@@ -244,7 +245,7 @@ async function ctxSendMessage() {
   ctxMenu.value = null
   try {
     const { data } = await dmApi.openChannel(userId)
-    router.push({ name: 'dm', params: { channelId: data.id } })
+    void router.push({ name: 'dm', params: { channelId: data.id } })
   } catch {
     toast.error(t('common.error'))
   }
@@ -274,9 +275,11 @@ function ctxBlock() {
   ctxMenu.value = null
   showBlockConfirm.value = true
 }
+/** Onay penceresi (engelle / odadan çıkar) istek bitene kadar dönerek açık kalır. */
+const confirmBusy = ref(false)
 async function doBlock() {
-  if (!blockingUserId.value) return
-  showBlockConfirm.value = false
+  if (!blockingUserId.value || confirmBusy.value) return
+  confirmBusy.value = true
   try {
     await friendsApi.blockUser(blockingUserId.value)
     toast.success(t('common.done'))
@@ -284,6 +287,8 @@ async function doBlock() {
     const err = e as { response?: { data?: { message?: string } } }
     toast.error(err.response?.data?.message ?? t('common.error'))
   } finally {
+    confirmBusy.value = false
+    showBlockConfirm.value = false
     blockingUserId.value = null
   }
 }
@@ -300,8 +305,9 @@ async function ctxToggleMute() {
   const wasServerMuted = isCtxServerMuted()
   ctxMenu.value = null
   try {
-    if (wasServerMuted) await voiceApi.unmute(props.channelId, userId)
-    else await voiceApi.mute(props.channelId, userId)
+    await withProgress(t('common.working'), () =>
+      wasServerMuted ? voiceApi.unmute(props.channelId, userId) : voiceApi.mute(props.channelId, userId),
+    )
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     toast.error(err.response?.data?.message ?? t('voice.muteFailed'))
@@ -313,7 +319,7 @@ async function ctxStopBroadcast() {
   const userId = ctxMenu.value!.userId
   ctxMenu.value = null
   try {
-    await voiceApi.stopBroadcast(props.channelId, userId)
+    await withProgress(t('common.working'), () => voiceApi.stopBroadcast(props.channelId, userId))
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     toast.error(err.response?.data?.message ?? t('voice.stopBroadcastFailed'))
@@ -333,14 +339,16 @@ function ctxDisconnect() {
   showDisconnectConfirm.value = true
 }
 async function doDisconnect() {
-  if (!disconnectingUserId.value) return
-  showDisconnectConfirm.value = false
+  if (!disconnectingUserId.value || confirmBusy.value) return
+  confirmBusy.value = true
   try {
     await voiceApi.disconnect(props.channelId, disconnectingUserId.value)
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     toast.error(err.response?.data?.message ?? t('voice.disconnectFailed'))
   } finally {
+    confirmBusy.value = false
+    showDisconnectConfirm.value = false
     disconnectingUserId.value = null
   }
 }
@@ -556,6 +564,7 @@ async function doDisconnect() {
     v-if="showBlockConfirm"
     :message="t('friends.confirmBlock')"
     :confirm-label="t('friends.block')"
+    :loading="confirmBusy"
     @confirm="doBlock"
     @cancel="showBlockConfirm = false; blockingUserId = null"
   />
@@ -565,6 +574,7 @@ async function doDisconnect() {
     v-if="showDisconnectConfirm"
     :message="t('voice.disconnectConfirm', { username: disconnectingUsername })"
     :confirm-label="t('voice.disconnectUser')"
+    :loading="confirmBusy"
     @confirm="doDisconnect"
     @cancel="showDisconnectConfirm = false; disconnectingUserId = null"
   />

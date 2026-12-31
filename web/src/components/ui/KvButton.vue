@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import KvSpinner from './KvSpinner.vue'
+
 defineProps<{
   variant?: 'primary' | 'ghost' | 'danger'
   size?: 'sm' | 'md'
@@ -12,6 +14,7 @@ defineProps<{
   <button
     :type="type ?? 'button'"
     :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
     :class="[
       'inline-flex items-center justify-center font-medium transition-colors cursor-pointer select-none',
       'disabled:opacity-50 disabled:cursor-not-allowed',
@@ -25,7 +28,7 @@ defineProps<{
           : 'bg-[var(--kv-accent-500)] text-white hover:bg-[var(--kv-accent-400)] active:bg-[var(--kv-accent-600)]',
     ]"
   >
-    <span v-if="loading" class="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+    <KvSpinner v-if="loading" class="mr-2" />
     <slot />
   </button>
 </template>

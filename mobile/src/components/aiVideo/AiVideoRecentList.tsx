@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { AiVideoDto } from '@/api/aiVideo';
 import { t } from '@/i18n';
@@ -7,6 +7,8 @@ import { theme } from '@/theme';
 interface Props {
   rows: AiVideoDto[];
   statusLabel: (row: AiVideoDto) => string;
+  /** Silinmekte olan satır (çöp simgesi yerine tekerlek). */
+  deletingId: string | null;
   onOpen: (row: AiVideoDto) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
@@ -16,7 +18,7 @@ interface Props {
  * "Son üretimler" (web `AiVideoRecentList`): satırda düğme yok, yalnız çöp simgesi (QUEUED/RUNNING'de yok).
  * Biten satır önizler, süren satır ilerlemeyi açar; başarısız satır hata metniyle durur, dokunulmaz.
  */
-export function AiVideoRecentList({ rows, statusLabel, onOpen, onRemove, onClear }: Props) {
+export function AiVideoRecentList({ rows, statusLabel, deletingId, onOpen, onRemove, onClear }: Props) {
   if (!rows.length) return null;
   return (
     <View style={styles.wrap}>
@@ -42,11 +44,16 @@ export function AiVideoRecentList({ rows, statusLabel, onOpen, onRemove, onClear
             {removable ? (
               <Pressable
                 onPress={() => onRemove(r.id)}
+                disabled={deletingId !== null}
                 accessibilityRole="button"
                 accessibilityLabel={t('aiVideo.deleteOne')}
                 style={styles.trash}
               >
-                <Ionicons name="trash-outline" size={20} color={theme.colors.textMuted} />
+                {deletingId === r.id ? (
+                  <ActivityIndicator size="small" color={theme.colors.textMuted} />
+                ) : (
+                  <Ionicons name="trash-outline" size={20} color={theme.colors.textMuted} />
+                )}
               </Pressable>
             ) : null}
           </View>

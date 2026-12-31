@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePresenceStore } from '@/stores/presence';
 import { useActivityStore } from '@/stores/activity';
@@ -50,6 +50,8 @@ export function GroupMembersTab({ channel }: Props) {
   const [removeTarget, setRemoveTarget] = useState<DmParticipantDto | null>(null);
   const [profileTarget, setProfileTarget] = useState<DmParticipantDto | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Yöneticiliği değişen üye (kalkan yerine tekerlek). */
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
 
   const isOwner = authUser?.id === channel.ownerId;
@@ -80,6 +82,7 @@ export function GroupMembersTab({ channel }: Props) {
   async function onToggleAdmin(member: DmParticipantDto) {
     if (busy) return;
     setBusy(true);
+    setTogglingId(member.id);
     setActionError('');
     try {
       await setGroupAdmin(channel.id, member.id, !isAdmin(member.id));
@@ -87,6 +90,7 @@ export function GroupMembersTab({ channel }: Props) {
       setActionError(extractErrorMessage(e));
     } finally {
       setBusy(false);
+      setTogglingId(null);
     }
   }
 
@@ -166,11 +170,15 @@ export function GroupMembersTab({ channel }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={isAdmin(item.id) ? t('group.removeAdmin') : t('group.makeAdmin')}
               >
-                <Ionicons
-                  name={isAdmin(item.id) ? 'shield' : 'shield-outline'}
-                  size={18}
-                  color={isAdmin(item.id) ? theme.colors.accent500 : theme.colors.textMuted}
-                />
+                {togglingId === item.id ? (
+                  <ActivityIndicator size="small" color={theme.colors.accent500} />
+                ) : (
+                  <Ionicons
+                    name={isAdmin(item.id) ? 'shield' : 'shield-outline'}
+                    size={18}
+                    color={isAdmin(item.id) ? theme.colors.accent500 : theme.colors.textMuted}
+                  />
+                )}
               </Pressable>
             ) : null}
             {canRemove(item.id) ? (

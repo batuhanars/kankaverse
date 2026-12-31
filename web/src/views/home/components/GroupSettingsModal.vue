@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDmStore } from '@/stores/dm'
@@ -79,12 +80,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             @click="emit('close')"
           >{{ t('common.cancel') }}</button>
           <button
-            class="px-4 py-2 text-[14px] font-semibold rounded-[var(--kv-radius-md)] cursor-pointer hover:opacity-90 transition-opacity"
+            class="inline-flex items-center gap-2 px-4 py-2 text-[14px] font-semibold rounded-[var(--kv-radius-md)] cursor-pointer hover:opacity-90 transition-opacity"
             :class="!canSave ? 'opacity-50 cursor-not-allowed' : ''"
             style="background-color: var(--kv-accent-500); color: #fff;"
             :disabled="!canSave"
             @click="save"
-          >{{ t('group.renameAction') }}</button>
+          ><KvSpinner v-if="saving" />{{ t('group.renameAction') }}</button>
         </div>
       </div>
     </div>

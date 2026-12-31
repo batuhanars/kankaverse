@@ -50,7 +50,7 @@ function openChoice(kind: Kind) {
 const errors = ref<Record<Kind, string>>({ icon: '', banner: '' })
 const clipFile = ref<File | null>(null)
 const clipTarget = ref<AnimatedTarget>('GUILD_ICON')
-const busy = ref(false)
+const removing = ref<Kind | null>(null)
 
 function hasMedia(kind: Kind): boolean {
   return kind === 'icon' ? !!props.guild.iconUrl : !!props.guild.bannerUrl
@@ -85,7 +85,7 @@ function onClipDisabled() {
 }
 
 async function remove(kind: Kind) {
-  busy.value = true
+  removing.value = kind
   errors.value[kind] = ''
   try {
     const guild =
@@ -98,7 +98,7 @@ async function remove(kind: Kind) {
     const err = e as { response?: { data?: { message?: string } } }
     errors.value[kind] = err.response?.data?.message ?? t('toast.saveError')
   } finally {
-    busy.value = false
+    removing.value = null
   }
 }
 </script>
@@ -113,11 +113,11 @@ async function remove(kind: Kind) {
         {{ t(`guildSettings.${k.prefix}Hint`) }}
       </p>
       <div class="flex flex-wrap gap-2">
-        <KvButton size="sm" :disabled="disabled || busy" @click="openChoice(k.kind)">
+        <KvButton size="sm" :disabled="disabled || removing !== null" @click="openChoice(k.kind)">
           {{ t(`guildSettings.${k.prefix}Upload`) }}
         </KvButton>
         <!-- Kaldır sayfada, yalnız görsel varken (sahip kararı 2026-10-27: pencere yalnız yükleme yeri) -->
-        <KvButton v-if="hasMedia(k.kind)" size="sm" variant="danger" :disabled="disabled || busy" @click="remove(k.kind)">
+        <KvButton v-if="hasMedia(k.kind)" size="sm" variant="danger" :disabled="disabled || removing !== null" :loading="removing === k.kind" @click="remove(k.kind)">
           {{ t(`guildSettings.${k.prefix}Remove`) }}
         </KvButton>
       </div>

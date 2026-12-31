@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type ToastType = 'success' | 'error' | 'info'
+export type ToastType = 'success' | 'error' | 'info' | 'progress'
 
 export interface Toast {
   id: number
@@ -52,5 +52,12 @@ export const useToastStore = defineStore('toast', () => {
   const info = (message: string, opts?: { action?: Toast['action']; durationMs?: number }) =>
     push('info', message, opts)
 
-  return { toasts, success, error, info, dismiss }
+  /** Süren işlem (dönen tekerlek): kendiliğinden kapanmaz, çağıran `dismiss` eder (bkz. `utils/withProgress`). */
+  function progress(message: string): number {
+    const id = ++counter
+    toasts.value.push({ id, type: 'progress', message })
+    return id
+  }
+
+  return { toasts, success, error, info, progress, dismiss }
 })

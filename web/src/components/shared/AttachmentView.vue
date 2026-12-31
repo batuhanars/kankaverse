@@ -2,6 +2,7 @@
      Sprint 5 R1: tipli dosya ikonu (pdf/doc/txt/genel) + PDF "Aç" butonu.
      Sprint 6.x: Görsel tıkla → uygulama-içi lightbox (yeni sekme YOK). -->
 <script setup lang="ts">
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { attachmentsApi } from '@/api/attachments'
@@ -23,6 +24,7 @@ const imageUrl = ref<string | null>(null)
 const imageLoading = ref(false)
 const imageError = ref<string | null>(null)
 const downloading = ref(false)
+const opening = ref(false)
 const lightboxOpen = ref(false)
 
 const isImage = props.attachment.contentType.startsWith('image/')
@@ -45,7 +47,7 @@ const isBlocked = computed(
 )
 const isPending = computed(() => props.attachment.scanStatus === ScanStatus.PENDING)
 const isActionDisabled = computed(
-  () => downloading.value || isPending.value || isBlocked.value,
+  () => downloading.value || opening.value || isPending.value || isBlocked.value,
 )
 
 function loadImageUrl() {
@@ -66,7 +68,7 @@ function loadImageUrl() {
 
 // Görsel: mount'ta URL çek
 if (isImage && props.attachment.scanStatus === ScanStatus.CLEAN) {
-  loadImageUrl()
+  void loadImageUrl()
 }
 
 /**
@@ -92,18 +94,18 @@ function onImageError() {
   }
   retried.value = true
   imageUrl.value = null
-  loadImageUrl()
+  void loadImageUrl()
 }
 
 // Dosya (PDF vb.) → yeni sekme (tarayıcı görüntüleyici)
 async function openUrl() {
   if (isActionDisabled.value) return
-  downloading.value = true
+  opening.value = true
   try {
     const res = await attachmentsApi.getUrl(props.attachment.id)
     window.open(res.data.url, '_blank', 'noopener,noreferrer')
   } finally {
-    downloading.value = false
+    opening.value = false
   }
 }
 
@@ -124,7 +126,7 @@ function openLightbox() {
   if (!imageUrl.value) return
   lightboxOpen.value = true
   retried.value = false
-  loadImageUrl()
+  void loadImageUrl()
 }
 
 function formatBytes(bytes: number): string {
@@ -276,7 +278,7 @@ function formatBytes(bytes: number): string {
         :class="isActionDisabled ? 'opacity-40 pointer-events-none' : 'hover:opacity-80'"
         @click="openUrl"
       >
-        {{ t('attachment.open') }}
+        <span class="inline-flex items-center gap-1.5"><KvSpinner v-if="opening" :size="12" />{{ t('attachment.open') }}</span>
       </button>
 
       <!-- İndir / durum -->
@@ -289,7 +291,9 @@ function formatBytes(bytes: number): string {
       >
         <span v-if="isPending">{{ t('attachment.processing') }}</span>
         <span v-else-if="isBlocked">{{ t('attachment.blocked') }}</span>
-        <span v-else>{{ t('attachment.download') }}</span>
+        <span v-else class="inline-flex items-center gap-1.5">
+          <KvSpinner v-if="downloading" :size="12" />{{ t('attachment.download') }}
+        </span>
       </button>
     </div>
   </div>

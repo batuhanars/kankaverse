@@ -26,6 +26,7 @@ import { voiceApi } from '@/api/voice'
 import type { ChannelDto } from '@/types'
 import VoiceControlBar from '@/components/shared/VoiceControlBar.vue'
 import VoiceTile from '@/components/shared/VoiceTile.vue'
+import { withProgress } from '@/utils/withProgress'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 
 const { t } = useI18n()
@@ -189,8 +190,9 @@ async function onTileServerMute(tile: VoiceTileData) {
   const m = tile.member
   if (!m) return
   try {
-    if (isServerMutedFor(m)) await voiceApi.unmute(channelId.value, m.userId)
-    else await voiceApi.mute(channelId.value, m.userId)
+    await withProgress(t('common.working'), () =>
+      isServerMutedFor(m) ? voiceApi.unmute(channelId.value, m.userId) : voiceApi.mute(channelId.value, m.userId),
+    )
     // Set güncellemesi WS (voice.participant_muted/unmuted) ile gelir.
   } catch (e: unknown) {
     toast.error(errMessage(e, 'voice.muteFailed'))
@@ -201,7 +203,7 @@ async function onTileMove(tile: VoiceTileData, target: ChannelDto) {
   const m = tile.member
   if (!m) return
   try {
-    await voiceApi.move(channelId.value, m.userId, target.id)
+    await withProgress(t('common.working'), () => voiceApi.move(channelId.value, m.userId, target.id))
   } catch (e: unknown) {
     toast.error(errMessage(e, 'voice.moveFailed'))
   }
@@ -211,7 +213,7 @@ async function onTileStopBroadcast(tile: VoiceTileData) {
   const m = tile.member
   if (!m) return
   try {
-    await voiceApi.stopBroadcast(channelId.value, m.userId)
+    await withProgress(t('common.working'), () => voiceApi.stopBroadcast(channelId.value, m.userId))
   } catch (e: unknown) {
     toast.error(errMessage(e, 'voice.stopBroadcastFailed'))
   }
@@ -222,14 +224,18 @@ const disconnectTarget = ref<RoomMember | null>(null)
 function onTileDisconnect(tile: VoiceTileData) {
   if (tile.member) disconnectTarget.value = tile.member
 }
+const disconnecting = ref(false)
 async function doDisconnect() {
-  if (!disconnectTarget.value) return
+  if (!disconnectTarget.value || disconnecting.value) return
   const target = disconnectTarget.value
-  disconnectTarget.value = null
+  disconnecting.value = true
   try {
     await voiceApi.disconnect(channelId.value, target.userId)
   } catch (e: unknown) {
     toast.error(errMessage(e, 'voice.disconnectFailed'))
+  } finally {
+    disconnecting.value = false
+    disconnectTarget.value = null
   }
 }
 
@@ -363,6 +369,7 @@ function errMessage(e: unknown, fallbackKey: string): string {
     v-if="disconnectTarget"
     :message="t('voice.disconnectConfirm', { username: disconnectTarget.username })"
     :confirm-label="t('voice.disconnectUser')"
+    :loading="disconnecting"
     @confirm="doDisconnect"
     @cancel="disconnectTarget = null"
   />

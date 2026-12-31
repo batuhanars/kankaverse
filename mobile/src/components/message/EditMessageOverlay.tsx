@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MessageBubble } from '../MessageBubble';
 import { MentionSuggestionList } from './MentionSuggestionList';
@@ -193,11 +193,15 @@ export function EditMessageOverlay({
             onPress={() => void save()}
             disabled={!canSave}
             accessibilityRole="button"
-            accessibilityState={{ disabled: !canSave }}
+            accessibilityState={{ disabled: !canSave, busy: saving }}
             accessibilityLabel={t('mobile.editMessage.save')}
-            style={[styles.saveButton, !canSave && styles.saveDisabled]}
+            style={[styles.saveButton, !canSave && !saving && styles.saveDisabled]}
           >
-            <Ionicons name="checkmark" size={22} color={theme.colors.textPrimary} />
+            {saving ? (
+              <ActivityIndicator size="small" color={theme.colors.textPrimary} />
+            ) : (
+              <Ionicons name="checkmark" size={22} color={theme.colors.textPrimary} />
+            )}
           </Pressable>
         </View>
       </View>

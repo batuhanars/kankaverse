@@ -4,6 +4,7 @@
  * Sağ: Kopyala · Sil · İlet · İndir. Koşul yoksa düğme soluk ve tıklanamaz (gizlenmez). Şikâyet bilerek toplu değil.
  * Yetki kapıları sunucuda; burada yalnız yetkisi olmayan eylem etkin çizilmez.
  */
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { messagesApi } from '@/api/messages'
@@ -108,11 +109,16 @@ async function confirmDelete() {
   else toast.error(t('select.deletedPartial', { n: targets.length, ok }))
 }
 
+const downloading = ref(false)
 async function download() {
+  if (downloading.value) return
+  downloading.value = true
   try {
     await downloadAttachments(downloadIds.value)
   } catch {
     toast.error(t('toast.saveError'))
+  } finally {
+    downloading.value = false
   }
 }
 
@@ -149,11 +155,12 @@ const BTN =
         :class="BTN"
         class="disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         style="color: var(--kv-text-secondary);"
-        :disabled="!canDownload"
+        :disabled="!canDownload || downloading"
         :title="t('select.download')"
         @click="download"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <KvSpinner v-if="downloading" :size="18" />
+        <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       </button>
       <button v-if="canDeleteAll" :class="BTN" style="color: var(--kv-danger);" :title="t('message.delete')" @click="showDelete = true">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>

@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { channelsApi, ChannelType, type ChannelSummaryDto } from '@/api/channels';
 import { voiceApi } from '@/api/voice';
 import { extractErrorMessage } from '@/api/errors';
+import { withProgress } from '@/utils/withProgress';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { SelectSheet } from '../guild/SelectSheet';
 import { ParticipantModerationSheet } from './ParticipantModerationSheet';
@@ -75,8 +76,9 @@ export function ParticipantModerationHost({
     const userId = participant.userId;
     closeAll();
     try {
-      if (wasMuted) await voiceApi.unmute(channelId, userId);
-      else await voiceApi.mute(channelId, userId);
+      await withProgress(t('common.working'), () =>
+        wasMuted ? voiceApi.unmute(channelId, userId) : voiceApi.mute(channelId, userId),
+      );
     } catch (e) {
       // 🔴 Sessiz başarısızlık yasak (kontrat §5) — sunucunun Türkçe mesajı gösterilir.
       Alert.alert(extractErrorMessage(e));
@@ -88,7 +90,7 @@ export function ParticipantModerationHost({
     const userId = participant.userId;
     closeAll();
     try {
-      await voiceApi.stopBroadcast(channelId, userId);
+      await withProgress(t('common.working'), () => voiceApi.stopBroadcast(channelId, userId));
     } catch (e) {
       Alert.alert(extractErrorMessage(e));
     }
@@ -114,7 +116,7 @@ export function ParticipantModerationHost({
     const userId = participant.userId;
     closeAll();
     try {
-      await voiceApi.move(channelId, userId, targetChannelId);
+      await withProgress(t('common.working'), () => voiceApi.move(channelId, userId, targetChannelId));
     } catch (e) {
       // Sözleşme §4 — dolu kanal / yaş kapısı / izin: sunucunun Türkçe mesajı olduğu gibi gösterilir.
       Alert.alert(extractErrorMessage(e));
@@ -127,7 +129,7 @@ export function ParticipantModerationHost({
     setDisconnectConfirm(false);
     onClose();
     try {
-      await voiceApi.disconnectParticipant(channelId, userId);
+      await withProgress(t('common.working'), () => voiceApi.disconnectParticipant(channelId, userId));
     } catch (e) {
       Alert.alert(extractErrorMessage(e));
     }

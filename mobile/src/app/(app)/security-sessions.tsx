@@ -39,6 +39,8 @@ export default function SecuritySessionsScreen() {
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Sonlandırılmakta olan satır (yazı yerine tekerlek). */
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [confirmOthers, setConfirmOthers] = useState(false);
   // C69: çıkış yapılmış (park) şifreleme cihazları. E2EE kapalıysa (404 E2EE_DISABLED) ya da yükleme
   // başarısızsa bölüm görünmez; ekranın asıl işi (oturumlar) bundan etkilenmez.
@@ -90,6 +92,7 @@ export default function SecuritySessionsScreen() {
   async function onRevoke(session: SessionDto) {
     if (busy) return;
     setBusy(true);
+    setRevokingId(session.id);
     setErrorMessage('');
     try {
       await authApi.revokeSession(session.id);
@@ -104,11 +107,11 @@ export default function SecuritySessionsScreen() {
       setErrorMessage(extractErrorMessage(e));
     } finally {
       setBusy(false);
+      setRevokingId(null);
     }
   }
 
   async function onRevokeOthers() {
-    setConfirmOthers(false);
     setBusy(true);
     setErrorMessage('');
     try {
@@ -118,6 +121,7 @@ export default function SecuritySessionsScreen() {
       setErrorMessage(extractErrorMessage(e));
     } finally {
       setBusy(false);
+      setConfirmOthers(false); // onay penceresi istek bitene kadar dönerek açık kalır
     }
   }
 
@@ -192,9 +196,13 @@ export default function SecuritySessionsScreen() {
                 </Text>
               </View>
               <Pressable onPress={() => onRevoke(item)} disabled={busy} hitSlop={8}>
-                <Text style={[styles.terminate, busy && styles.disabled]}>
-                  {t('security.sessions.terminate')}
-                </Text>
+                {revokingId === item.id ? (
+                  <ActivityIndicator size="small" color={theme.colors.danger} />
+                ) : (
+                  <Text style={[styles.terminate, busy && styles.disabled]}>
+                    {t('security.sessions.terminate')}
+                  </Text>
+                )}
               </Pressable>
             </View>
           )}

@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import KvModal from '@/components/ui/KvModal.vue'
 import DmTargetList from '@/components/shared/DmTargetList.vue'
 
-defineProps<{ busy: boolean }>()
+defineProps<{ busy: boolean; sendingId: string | null }>()
 const emit = defineEmits<{ close: []; pick: [channelId: string] }>()
 const { t } = useI18n()
 </script>
@@ -17,6 +17,7 @@ const { t } = useI18n()
     <div class="min-w-0" style="width: 360px; max-width: 100%;">
       <DmTargetList
         :disabled="busy"
+        :sending-id="sendingId"
         sent-label=""
         with-guild-channels
         @pick="emit('pick', $event.id)"

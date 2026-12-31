@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +29,7 @@ export default function MeScreen() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const [card, setCard] = useState<UserCardDto | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
   // Kanka listesi store'dan okunur — bu ekran için AYRI bir çekim yapılmıyor; store'u soket katmanı
   // ve Kankalar ekranı zaten güncel tutuyor (arkadaşlık olayları anlık işleniyor).
   const friends = useFriendsStore((s) => s.friends);
@@ -48,8 +49,14 @@ export default function MeScreen() {
   );
 
   async function onLogout() {
-    await logout();
-    router.replace('/login');
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      router.replace('/login');
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   if (!user) return null;
@@ -135,8 +142,18 @@ export default function MeScreen() {
           </Pressable>
         </View>
 
-        <Pressable onPress={onLogout} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>{t('common.logout')}</Text>
+        <Pressable
+          onPress={onLogout}
+          disabled={loggingOut}
+          accessibilityRole="button"
+          accessibilityState={{ busy: loggingOut }}
+          style={styles.logoutButton}
+        >
+          {loggingOut ? (
+            <ActivityIndicator color={theme.colors.danger} />
+          ) : (
+            <Text style={styles.logoutText}>{t('common.logout')}</Text>
+          )}
         </Pressable>
       </ScrollView>
     </SafeAreaView>

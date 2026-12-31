@@ -11,6 +11,7 @@ import { selectTransferAvailable, startNewTransfer } from '@/stores/e2eeTransfer
 import { useDmStore } from '@/stores/dm';
 import { useE2eeStore } from '@/stores/e2ee';
 import { useToastStore } from '@/stores/toast';
+import { withProgress } from '@/utils/withProgress';
 import { t } from '@/i18n';
 import { theme } from '@/theme';
 
@@ -47,7 +48,7 @@ export function BackupRestoreBanner() {
       router.push({ pathname: '/backup-password', params: { mode: 'unlock', history: '1' } });
       return;
     }
-    const r = await restoreOnly();
+    const r = await withProgress(t('common.working'), () => restoreOnly()); // bant kapandı, düğme yok
     if (!r.ok) return;
     const n = r.restored ?? 0;
     useToastStore

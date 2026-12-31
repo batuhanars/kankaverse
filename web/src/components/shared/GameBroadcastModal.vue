@@ -4,6 +4,7 @@
  * izinli ses kanallarını listeler (uygunluk: utils/screenShare). Seçilince kanala katılır, ardından
  * mevcut ekran paylaşım akışı (ses çubuğu: ipucu + nudge + seçici onayı) başlar. Yeni paylaşım yolu yok.
  */
+import KvSpinner from '@/components/ui/KvSpinner.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -32,6 +33,7 @@ const voiceStore = useVoiceStore()
 const query = ref('')
 const activeIndex = ref(0)
 const joining = ref(false)
+const joiningId = ref<string | null>(null)
 const searchInput = ref<HTMLInputElement | null>(null)
 
 const game = computed(() => activityStore.myGame())
@@ -110,6 +112,7 @@ function onKeydown(e: KeyboardEvent) {
 async function choose(row: Row) {
   if (joining.value) return
   joining.value = true
+  joiningId.value = row.channel.id
   try {
     // Başka kanaldaysak join() mevcut geçiş davranışıyla önce ayrılır.
     await voiceStore.join(row.channel.id)
@@ -130,6 +133,7 @@ async function choose(row: Row) {
     emit('close')
   } finally {
     joining.value = false
+    joiningId.value = null
   }
 }
 </script>
@@ -187,7 +191,8 @@ async function choose(row: Row) {
             @mouseenter="activeIndex = i"
             @click="choose(row)"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="color: var(--kv-text-muted);">
+            <KvSpinner v-if="joiningId === row.channel.id" style="color: var(--kv-text-muted);" />
+            <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="color: var(--kv-text-muted);">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
             </svg>
