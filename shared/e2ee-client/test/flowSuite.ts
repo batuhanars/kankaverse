@@ -1,8 +1,9 @@
 // E2EE istemci akışı: gerçek çekirdek (MLS) + sahte sunucu + bellek içi depo. Her "profil" ayrı bir cihaz gibidir
 // (aynı kullanıcının ikinci cihazı dahil). Aynı senaryolar iki sağlayıcıyla koşar (web: WebCrypto, pure: noble).
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CryptoProvider } from '@kankaverse/e2ee-core'
 import { E2eeEngine } from '../src/engine'
+import { LocalStore } from '../src/localStore'
 import { serialLock } from '../src/lock'
 import type { WarningKind } from '../src/ports'
 import { backupDeps } from './fakeBackup'
@@ -142,6 +143,40 @@ export function flowSuite(label: string, p: CryptoProvider) {
     it('karşı tarafın cihazı yoksa DM şifresiz kalır (encrypt null)', async () => {
       const A1 = await login('A')
       expect(await as(A1, (e) => e.encrypt(CH, 'düz'))).toBeNull() // B'nin cihazı yok
+    })
+  })
+
+  describe(`[${label}] çözme sırasında uygulama kapanması`, () => {
+    /** B1 ilk mesajı çözdü; m2 çözülürken `method` bir kez patlar, ardından B1 aynı depodan yeniden açılır. */
+    async function crashWhileDecrypting(method: 'saveMessage' | 'saveGroup') {
+      const A1 = await login('A')
+      const B1 = await login('B')
+      const m1 = await send(A1, 'm1', 'ilk')
+      await as(B1, (e) => e.onWelcome())
+      await show(B1, [m1])
+      const m2 = await send(A1, 'm2', 'yarıda kalan')
+
+      const spy = vi.spyOn(LocalStore.prototype, method).mockRejectedValueOnce(new Error('kapandı'))
+      try {
+        await show(B1, [m2])
+        expect(spy).toHaveBeenCalled()
+      } finally {
+        spy.mockRestore()
+      }
+      const record = await new LocalStore(B1.vault, p).loadMessage('m2')
+      const again = (await restart('B', B1.family, B1.vault))!
+      return { A1, again, m2, record }
+    }
+
+    it.each([
+      { name: 'mesaj yazıldı, grup yazılamadı', method: 'saveGroup' as const, saved: 'yarıda kalan' },
+      { name: 'mesaj yazılamadı, anahtar diskte duruyor', method: 'saveMessage' as const, saved: undefined },
+    ])('$name: mesaj ve aynı göndericiden sonraki mesaj okunur', async ({ method, saved }) => {
+      const { A1, again, m2, record } = await crashWhileDecrypting(method)
+      expect(record?.body).toBe(saved)
+      expect((await again.hydrate(CH, [m2]))[0]).toMatchObject({ content: 'yarıda kalan', e2eeStatus: 'ok' })
+      const m3 = await send(A1, 'm3', 'sonraki')
+      expect((await again.hydrate(CH, [m3]))[0]).toMatchObject({ content: 'sonraki', e2eeStatus: 'ok' })
     })
   })
 

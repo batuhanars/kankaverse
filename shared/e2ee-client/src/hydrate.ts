@@ -163,19 +163,20 @@ export class Hydrator {
     final: boolean,
   ): Promise<Resolution> {
     try {
-      const result = await this.step('decrypt', async () => {
-        const r = await guardUntrusted(this.ctx, this.channelId, () =>
+      return await this.step('decrypt', async () => {
+        const result = await guardUntrusted(this.ctx, this.channelId, () =>
           this.group!.decrypt(ct, m.senderDeviceId ?? ''),
         )
+        const rec = decryptToRecord(result.payload, {
+          channelId: m.channelId,
+          senderDeviceId: m.senderDeviceId ?? '',
+          frankingTag: m.frankingTag,
+        })
+        // Önce metin, sonra grup: grup yazılınca anahtar diskten silinir. Arada kapanırsa kayıt özetten bulunur.
+        const resolution = await this.save(m, digest, rec.status, rec.body, rec.fk, rec.sentAt)
         await this.ctx.store.saveGroup(this.channelId, this.group!)
-        return r
+        return resolution
       })
-      const rec = decryptToRecord(result.payload, {
-        channelId: m.channelId,
-        senderDeviceId: m.senderDeviceId ?? '',
-        frankingTag: m.frankingTag,
-      })
-      return this.save(m, digest, rec.status, rec.body, rec.fk, rec.sentAt)
     } catch (e) {
       if (!(e instanceof DecryptError)) throw e
       if (this.offline) return { kind: 'unavailable' } // commit eksik olabilir: kalıcı yazma, çevrimiçi yol karar verir
