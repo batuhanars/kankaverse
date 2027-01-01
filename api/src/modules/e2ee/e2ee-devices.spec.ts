@@ -23,6 +23,7 @@ function setup(flag = { identity: false }) {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    e2eeJoinRequest: { deleteMany: jest.fn() },
     e2eeKeyPackage: {
       count: jest.fn().mockResolvedValue(0),
       deleteMany: jest.fn(),
@@ -173,6 +174,9 @@ describe('C79 §2.1 — sınır dolunca boştaki cihazı çıkarma (R7)', () => 
       data: { revokedAt: expect.any(Date) },
     });
     expect(prisma.e2eeKeyPackage.deleteMany).toHaveBeenCalledWith({
+      where: { device: { id: 'd7', userId: 'u1' } },
+    });
+    expect(prisma.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
       where: { device: { id: 'd7', userId: 'u1' } },
     });
     expect(prisma.e2eeDevice.updateMany.mock.calls[0][0].where).toMatchObject({

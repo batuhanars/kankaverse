@@ -1092,8 +1092,13 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   private async attachPushCommits(channelId: string, v2: V2MessageData): Promise<void> {
     if (!v2.e2ee) return;
     try {
-      const rows = await this.prisma.e2eeHandshake.findMany({
+      // E9: yeniden kurulan grupta eski neslin commit'i alıcının işine yaramaz.
+      const group = await this.prisma.e2eeGroup.findUnique({
         where: { channelId },
+        select: { generation: true },
+      });
+      const rows = await this.prisma.e2eeHandshake.findMany({
+        where: { channelId, generation: group?.generation ?? 1 },
         orderBy: { epoch: 'desc' },
         take: E2EE_PUSH_COMMIT_MAX,
         select: { epoch: true, commit: true },

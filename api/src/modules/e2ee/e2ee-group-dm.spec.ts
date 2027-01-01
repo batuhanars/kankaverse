@@ -64,7 +64,8 @@ describe('E2eeChannelService (GROUP_DM kapısı, §2.2)', () => {
   });
 });
 
-function setupGroups(members = ['u1', 'u2', 'u3'], flag = { identity: false }) {
+function setupGroups(members = ['u1', 'u2', 'u3'], options = { identity: false }) {
+  const flag = { rebuildAllowedFor: jest.fn().mockReturnValue(false), ...options };
   const tx = {
     e2eeGroup: { create: jest.fn() },
     e2eeHandshake: { create: jest.fn() },

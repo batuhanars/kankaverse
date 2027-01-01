@@ -24,12 +24,14 @@ import { E2eeGroupsService } from './e2ee-groups.service';
 import { E2eeNeedsSyncService } from './e2ee-needs-sync.service';
 import { E2eeParkedService } from './e2ee-parked.service';
 import { E2eeRebindService } from './e2ee-rebind.service';
+import { E2eeRebuildService } from './e2ee-rebuild.service';
 import {
   ClaimKeyPackagesDto,
   CreateGroupDto,
   MessagesExistDto,
   PostCommitDto,
   RebindDto,
+  RebuildGroupDto,
   RegisterDeviceDto,
   UploadKeyPackagesDto,
 } from './dto/e2ee.dto';
@@ -49,6 +51,7 @@ export class E2eeController {
     private rebinder: E2eeRebindService,
     private parked: E2eeParkedService,
     private pending: E2eeNeedsSyncService,
+    private rebuilder: E2eeRebuildService,
   ) {}
 
   @Get('status')
@@ -178,6 +181,29 @@ export class E2eeController {
     return this.groups.createGroup(user, channelId, dto);
   }
 
+  // E9: iki uçta da `@Throttle` YOK (bilerek, needs-sync ile aynı gerekçe).
+  @Post('channels/:channelId/join-request')
+  @UseGuards(E2eeEnabledGuard, UserThrottlerGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'E9: grupta olmayan cihazın katılma isteği; {generation, waitMs}' })
+  joinRequest(@CurrentUser() user: RequestUser, @Param('channelId') channelId: string) {
+    return this.rebuilder.joinRequest(user, channelId);
+  }
+
+  @Post('channels/:channelId/rebuild')
+  @UseGuards(E2eeEnabledGuard, UserThrottlerGuard)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'E9: ölü grubu yeniden kur (epoch 1, nesil +1); {epoch, generation}',
+  })
+  rebuild(
+    @CurrentUser() user: RequestUser,
+    @Param('channelId') channelId: string,
+    @Body() dto: RebuildGroupDto,
+  ) {
+    return this.rebuilder.rebuild(user, channelId, dto);
+  }
+
   @Post('channels/:channelId/commits')
   @UseGuards(E2eeEnabledGuard)
   @HttpCode(HttpStatus.CREATED)
@@ -199,14 +225,27 @@ export class E2eeController {
     required: false,
     description: 'Bu epoch ve sonrası (varsayılan 0), ≤100',
   })
+  @ApiQuery({
+    name: 'generation',
+    required: false,
+    description: 'E9: grup nesli (varsayılan güncel)',
+  })
   @ApiOperation({ summary: 'Commit geçmişi (epoch sırasıyla)' })
   commits(
     @CurrentUser() user: RequestUser,
     @Param('channelId') channelId: string,
     @Query('since') since?: string,
+    @Query('generation') generation?: string,
   ) {
     const n = Number.parseInt(since ?? '0', 10);
-    return this.groups.listCommits(user.id, channelId, Number.isFinite(n) && n > 0 ? n : 0);
+    // Pozitif tam sayı (Int sütununa sığan) değilse yok sayılır.
+    const g = Number(generation);
+    return this.groups.listCommits(
+      user.id,
+      channelId,
+      Number.isFinite(n) && n > 0 ? n : 0,
+      Number.isInteger(g) && g > 0 && g <= 2_000_000_000 ? g : undefined,
+    );
   }
 
   @Post('messages/exists')

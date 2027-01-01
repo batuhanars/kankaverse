@@ -106,6 +106,7 @@ function setup() {
       },
     },
     e2eeKeyPackage: { deleteMany: async () => ({ count: 0 }) },
+    e2eeJoinRequest: { deleteMany: async () => ({ count: 0 }) },
     auditLog: {
       create: async ({ data }: any) => {
         audit.push(data);

@@ -1062,6 +1062,7 @@ model E2eeDevice {
   identitySig     Bytes?
   identityVersion Int? // imzanın atıldığı kimlik sürümü; kimlik sıfırlanınca imza silinir
   keyPackages     E2eeKeyPackage[]
+  joinRequests    E2eeJoinRequest[]
 
   @@index([userId])
   @@index([parkedAt])
@@ -1095,7 +1096,8 @@ model E2eeGroup {
   channelId   String   @id // 1 kanal = 1 MLS grubu
   groupId     Bytes // MLS group_id (istemci üretir, 32 bayt rastgele)
   epoch       Int // sunucunun kabul ettiği son epoch
-  createdById String // ilk grubu kuran cihaz (deviceId)
+  generation  Int      @default(1) // E9: yeniden kurmada artar, epoch 1'e döner
+  createdById String // grubu kuran (E9: son yeniden kuran) cihaz
   createdAt   DateTime @default(now()) // ayraç zamanı
 }
 
@@ -1114,23 +1116,37 @@ model E2eeHandshake {
   id             String   @id @default(cuid())
   channelId      String
   epoch          Int // bu commit'in uygulandığı epoch (kabulden önceki değer)
+  generation     Int      @default(1) // E9: eski neslin commit'leri silinmez
   senderDeviceId String
   commit         Bytes // opak MLS commit
   createdAt      DateTime @default(now())
 
-  @@unique([channelId, epoch])
+  @@unique([channelId, generation, epoch])
 }
 
 model E2eeWelcome {
   id             String    @id @default(cuid())
   channelId      String
   epoch          Int // cihazın katılacağı epoch
+  generation     Int       @default(1)
   targetDeviceId String
   welcome        Bytes // opak MLS Welcome (ağaç içinde, ratchet_tree uzantısı)
   deliveredAt    DateTime?
   createdAt      DateTime  @default(now())
 
   @@index([targetDeviceId, deliveredAt])
+}
+
+/// E9 §4: grupta olmayan cihazın katılma isteği; 20 sn içinde eklenmezse grubu yeniden kurabilir.
+model E2eeJoinRequest {
+  id         String     @id @default(cuid())
+  channelId  String
+  deviceId   String
+  device     E2eeDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  generation Int
+  createdAt  DateTime   @default(now())
+
+  @@unique([channelId, deviceId, generation])
 }
 
 /// E5a: şifreli DM yedeği anahtar kaydı. Sunucu yalnız tuz, parametre ve SARILMIŞ anahtarı tutar; yedek şifresi cihazdan çıkmaz.

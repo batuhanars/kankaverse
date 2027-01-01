@@ -44,6 +44,7 @@ function setup() {
     },
     userBlock: { findMany: jest.fn().mockResolvedValue([]) },
     e2eeWelcome: { deleteMany: jest.fn().mockReturnValue('channel-welcome-delete-op') },
+    e2eeJoinRequest: { deleteMany: jest.fn().mockReturnValue('channel-join-delete-op') },
     $transaction: jest.fn().mockResolvedValue([]),
   };
   const e2ee = {
@@ -158,7 +159,14 @@ describe('DmService.leaveGroupDm / removeGroupMember: E2EE bağlantısı (§2.4)
     expect(prisma.e2eeWelcome.deleteMany).toHaveBeenCalledWith({
       where: { channelId: GROUP, deliveredAt: null },
     });
-    expect(prisma.$transaction).toHaveBeenLastCalledWith([undefined, 'channel-welcome-delete-op']);
+    expect(prisma.$transaction).toHaveBeenLastCalledWith([
+      undefined,
+      'channel-welcome-delete-op',
+      'channel-join-delete-op',
+    ]);
+    expect(prisma.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
+      where: { channelId: GROUP },
+    });
     expect(e2ee.afterDeparture).toHaveBeenCalledWith(GROUP, TARGET, true);
   });
 

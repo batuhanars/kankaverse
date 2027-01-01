@@ -26,6 +26,12 @@ export const E2EE_WELCOMES_PER_REQUEST = 20;
  */
 export const E2EE_NEEDS_SYNC_MAX = 20;
 
+/** E9 §4: canlı üyeye ekleme için bekleme, isteğin ömrü ve yeniden kurma sınırları. */
+export const E2EE_JOIN_WAIT_MS = 20 * 1000;
+export const E2EE_JOIN_TTL_MS = 10 * 60 * 1000;
+export const E2EE_REBUILD_PER_CHANNEL_HOUR = 3;
+export const E2EE_REBUILD_PER_USER_DAY = 20;
+
 /** base64 metin uzunluğu sınırları (karakter). */
 export const E2EE_CIPHERTEXT_MAX_B64 = 32 * 1024;
 export const E2EE_KEY_PACKAGE_MAX_B64 = 16 * 1024;

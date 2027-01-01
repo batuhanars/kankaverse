@@ -8,6 +8,7 @@ SELECT 'once' AS an, (SELECT count(*) FROM "E2eeGroup") AS grup, (SELECT count(*
 UPDATE "Message" SET "deletedAt" = now() WHERE encrypted AND "deletedAt" IS NULL;
 DELETE FROM "E2eeWelcome";
 DELETE FROM "E2eeHandshake";
+DELETE FROM "E2eeJoinRequest";
 DELETE FROM "E2eeGroup";
 SELECT 'sonra' AS an, (SELECT count(*) FROM "E2eeGroup") AS grup, (SELECT count(*) FROM "E2eeHandshake") AS commit,
        (SELECT count(*) FROM "E2eeWelcome") AS davet,

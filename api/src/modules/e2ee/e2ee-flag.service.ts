@@ -51,6 +51,16 @@ export class E2eeFlagService {
   }
 
   /**
+   * E9 §4.6: bu üyelerin kanalında grup yeniden kurulabilir mi. Liste doluysa TÜM üyeler listede olmalı
+   * (aramadaki gibi karar arayana değil kanala bağlı).
+   */
+  rebuildAllowedFor(memberIds: string[]): boolean {
+    if (!this.enabled || this.config.get<boolean>('e2eeRebuild') !== true) return false;
+    const allow = this.config.get<string[]>('e2eeRebuildUserIds') ?? [];
+    return allow.length === 0 || memberIds.every((id) => allow.includes(id));
+  }
+
+  /**
    * E7: kimlik alanları yanıtlarda görünür mü. Kapalı = istemci kimlik görmez, bugünkü "yeni cihaz eklendi"
    * davranışına döner (geri alma budur; imzalar DB'de kalır, yeniden açınca aynen geçerli).
    */
