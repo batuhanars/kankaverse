@@ -10,12 +10,15 @@ import { fromB64 } from './b64'
 import type { E2eeContext } from './context'
 import { observeLeaves } from './deviceNotices'
 import { devicesOf, type ChannelDevices } from './registry'
+import { isStaleGroup } from './staleGroup'
 
 /** Çalışan işlemin elindeki kanal cihaz listesi; conflict/yenileme sonrası tazelenir. */
 export interface ChannelView {
   devices: ChannelDevices
   /** Doluysa commit işleme ve üretme bu epoch'ta durur (okunmamış mesaj koruması, E9). */
   maxEpoch?: number
+  /** E9: işlem sürerken grup yeniden kuruldu: eldeki grupla hiçbir şey yapılmaz, çağıran sonra baştan okur. */
+  superseded?: boolean
 }
 
 export const isUntrusted = (e: unknown): boolean =>
@@ -23,8 +26,10 @@ export const isUntrusted = (e: unknown): boolean =>
   e instanceof DeviceKeyMismatchError ||
   e instanceof SenderMismatchError
 
-export async function refreshView(ctx: E2eeContext, channelId: string, view: ChannelView) {
-  view.devices = devicesOf((await ctx.api.channelState(channelId)).data)
+export async function refreshView(ctx: E2eeContext, channelId: string, view: ChannelView, group: Group) {
+  const { data } = await ctx.api.channelState(channelId)
+  view.devices = devicesOf(data)
+  if (isStaleGroup(group, data)) view.superseded = true
 }
 
 /**
@@ -57,7 +62,8 @@ async function applyRow(
     return await group.processCommit(commit, view.devices.registered)
   } catch (e) {
     if (!isUntrusted(e)) throw e
-    await refreshView(ctx, channelId, view)
+    await refreshView(ctx, channelId, view, group)
+    if (view.superseded) return null // başka grubun commit'i: sahte "tanınmayan cihaz" uyarısı yok
     return group.processCommit(commit, view.devices.registered)
   }
 }
@@ -80,16 +86,19 @@ export async function catchUp(
   afterRow?: () => Promise<void>,
 ) {
   const ceiling = view.maxEpoch ?? Infinity
-  while (group.isActive && group.epoch < ceiling) {
-    const { data } = await ctx.api.commits(channelId, group.epoch)
+  // Nesil açıkça söylenir: durum okuma ile bu istek arasında yeniden kurulursa yabancı commit gelmesin.
+  const generation = (await ctx.store.recovery.loadGeneration(channelId)) ?? undefined
+  while (group.isActive && group.epoch < ceiling && !view.superseded) {
+    const { data } = await ctx.api.commits(channelId, group.epoch, generation)
     // İlk satır tam bizim epoch'umuz olmalı; boşluk varsa (geçmiş eksik) uydurma yapma, dur.
     if (data.length === 0 || data[0].epoch !== group.epoch) return
     for (const row of data) {
       if (row.epoch !== group.epoch || group.epoch >= ceiling) break
       const before = new Set(group.memberDeviceIds())
-      const { removed } = await applyRow(ctx, channelId, group, row, view)
+      const applied = await applyRow(ctx, channelId, group, row, view)
+      if (!applied) return
       await ctx.store.saveGroup(channelId, group)
-      if (removed) return ctx.warn(channelId, 'removed')
+      if (applied.removed) return ctx.warn(channelId, 'removed')
       await observeLeaves(ctx, channelId, group, view.devices, before, serverTime(row)) // E2 §3.3 "yeni cihaz eklendi"
       await afterRow?.()
     }

@@ -11,6 +11,7 @@ import type {
   ExistingMeta,
   IdentityMaterial,
   E2eeWelcomeRow,
+  RebuildGroupBody,
   EvictedDevice,
   Reauth,
   SnapshotRef,
@@ -83,8 +84,15 @@ export const e2eeApi = {
       commit,
       welcomes,
     }),
-  commits: (channelId: string, since: number) =>
-    http.get<E2eeCommitRow[]>(`/e2ee/channels/${channelId}/commits`, { params: { since } }),
+  // E9: `generation` verilmezse axios parametreyi hiç göndermez (güncel nesil).
+  commits: (channelId: string, since: number, generation?: number) =>
+    http.get<E2eeCommitRow[]>(`/e2ee/channels/${channelId}/commits`, {
+      params: { since, generation },
+    }),
+  joinRequest: (channelId: string) =>
+    http.post<{ generation: number; waitMs: number }>(`/e2ee/channels/${channelId}/join-request`),
+  rebuildGroup: (channelId: string, body: RebuildGroupBody) =>
+    http.post<{ epoch: number; generation: number }>(`/e2ee/channels/${channelId}/rebuild`, body),
   welcomes: () => http.get<E2eeWelcomeRow[]>('/e2ee/welcomes'),
   ackWelcome: (id: string) => http.post<null>(`/e2ee/welcomes/${id}/ack`),
   // E5a Rev.2 §4.7: yerel mesajlar sunucuda hâlâ var mı (silinmiş geçmişte dönmez).

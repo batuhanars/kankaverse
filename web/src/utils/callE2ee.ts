@@ -57,16 +57,17 @@ function keyError(e: unknown): CallE2eeError {
 export async function prepareCallCrypto(
   channelId: string,
   serverEpoch: number,
+  serverGeneration?: number | null,
 ): Promise<CallCrypto> {
   if (!callE2eeSupported()) throw new CallE2eeError('call.e2ee.unsupportedBrowser')
   const e2ee = useE2eeStore()
-  const first = await e2ee.callKey(channelId, serverEpoch).catch((e: unknown) => {
+  const first = await e2ee.callKey(channelId, serverEpoch, serverGeneration).catch((e: unknown) => {
     throw keyError(e)
   })
 
   const keyProvider = new ExternalE2EEKeyProvider()
   await keyProvider.setKey(toB64(first.key))
-  let epoch = first.epoch
+  let { epoch, generation } = first
   // Şifreleme ana iş parçacığında değil ayrı bir işçide (Web Worker) yapılır; Vite bu URL'yi ayrı dosya olarak paketler.
   const worker = new Worker(new URL('livekit-client/e2ee-worker', import.meta.url), {
     type: 'module',
@@ -75,10 +76,11 @@ export async function prepareCallCrypto(
   // Yenilemeler sıraya girer: iki olay üst üste gelse de yuvaya eski anahtar sonradan yazılmaz.
   let queue: Promise<void> = Promise.resolve()
   const refreshOnce = async () => {
-    const next = await e2ee.callKey(channelId, epoch)
-    if (next.epoch === epoch) return
+    const next = await e2ee.callKey(channelId, epoch, generation)
+    // E9: yeniden kurulan grupta epoch aynı kalabilir; nesil de karşılaştırılır.
+    if (next.epoch === epoch && next.generation === generation) return
     await keyProvider.setKey(toB64(next.key))
-    epoch = next.epoch
+    ;({ epoch, generation } = next)
   }
 
   return {

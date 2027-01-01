@@ -1,4 +1,4 @@
-import { DeviceRemovedError, GroupNotReadyError } from '@kankaverse/e2ee-client';
+import { DeviceRemovedError, GroupNotReadyError, PeerNoDeviceError } from '@kankaverse/e2ee-client';
 import { t } from '@/i18n';
 
 interface ErrorEnvelope {
@@ -12,6 +12,7 @@ interface ErrorEnvelope {
  */
 export function extractErrorMessage(err: unknown): string {
   // E1: yerel şifreleme hataları ağ hatası değildir (sunucu yanıtı yok): doğru sebep gösterilir.
+  if (err instanceof PeerNoDeviceError) return t('e2ee.wait.peerUnknown'); // burada sohbet bilinmiyor
   if (err instanceof GroupNotReadyError) return t('e2ee.errors.notReady');
   if (err instanceof DeviceRemovedError) return t('e2ee.errors.deviceRemoved');
   const response = (err as { response?: { data?: ErrorEnvelope } }).response;

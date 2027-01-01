@@ -2,7 +2,7 @@
 // iptal edilen cihazın 403'ü) taklit eder. Gerçek HTTP kanıtı ayrıca scripts/e2ee-e2e ile alınır.
 import { createPublicKey, randomBytes, verify } from 'node:crypto'
 import { rebindMessage } from '@kankaverse/e2ee-core'
-import type { E2eeApi, E2eeChannelState } from '../src/ports'
+import type { E2eeApi, E2eeChannelState, RebuildGroupBody } from '../src/ports'
 import { FakeBackupStore } from './fakeBackup'
 import { FakeIdentityStore } from './fakeIdentity'
 import { FakeTransferStore } from './fakeTransfer'
@@ -24,18 +24,55 @@ export const fail = (status: number, error: string, extra: object = {}) =>
     response: { status, data: { error, ...extra } },
   })
 
+/** MLS düz metin başlığındaki group_id (base64); api `e2ee-mls-header.util` ile aynı okuma, testte bağımsız kopya. */
+function groupIdOf(b64: string): string | null {
+  const b = Buffer.from(b64, 'base64')
+  const prefix = b[4] >> 6
+  if (b.length <= 4 || b.readUInt16BE(0) !== 1 || prefix === 3) return null
+  const start = 4 + (1 << prefix)
+  let length = b[4] & 0x3f
+  for (let i = 5; i < start; i++) length = length * 256 + b[i]
+  return b.subarray(start, start + length).toString('base64')
+}
+
 export class FakeServer {
   devices = new Map<string, Dev>()
   members = new Map<string, string[]>()
   /** GROUP_DM (E2 §2.3): üyenin katılım zamanı (ISO) ve eski üyelerin ayrılma zamanı. Yoksa 1-1 gibi davranır. */
   joined = new Map<string, Map<string, string>>()
   former = new Map<string, Map<string, string>>()
-  groups = new Map<string, { epoch: number; groupId: string; createdAt: string }>()
+  groups = new Map<string, { epoch: number; groupId: string; createdAt: string; generation: number; createdBy: string }>()
+  /** E9 §4: yeniden kurma bayrağı (varsayılan kapalı: eski suitler bugünkü davranışı sınar). */
+  rebuild = false
+  /** Katılma isteği ile yeniden kurma arasında sunucunun istediği süre (ms). */
+  joinWaitMs = 0
+  /** Katılma istekleri: `kanal|cihaz|nesil` → açılış zamanı (ms). */
+  joins = new Map<string, number>()
+  joinCalls: string[] = []
+  rebuildCalls = 0
+  /** Yeni katılma isteğinde çağrılır (gerçek sunucunun devices-changed yayını). */
+  onJoinRequest: ((channelId: string) => void) | null = null
+  /** Kapıdan ÖNCE bir kez çalışır (araya giren commit / yarış). */
+  beforeRebuild: (() => Promise<void>) | null = null
+  /** commits ucu cevap vermeden ÖNCE bir kez çalışır (durum okuma ile commit okuma arası yarış). */
+  beforeCommits: (() => Promise<void>) | null = null
+  /** Sunucu kabul eder ama cevap kaybolur (ağ hatası). */
+  loseResponse: 'createGroup' | 'rebuild' | null = null
+  /** Sunucu kesin reddeder (hiçbir şey yazılmaz). */
+  reject: { createGroup?: Error; rebuild?: Error } = {}
+  /** true ise sıradaki rebuild isteği yolda kalır: istemci ağ hatası görür, istek `late()` ile sonradan ulaşır. */
+  deferRebuild = false
+  late: (() => Promise<unknown>) | null = null
+  /** Katılma isteği kapısından ÖNCE bir kez çalışır (o an Welcome gelmesi yarışı). */
+  beforeJoin: (() => Promise<void>) | null = null
+  /** true ise Welcome'lar henüz teslim edilmiyor (mesaj Welcome'dan önce gelir). */
+  holdWelcomes = false
   /** E7 §5.4: `messagesExist(…, true)` için mesaj üst verisi (testler kaydeder; kayıtsız kimlik meta'da yok). */
   messageMeta = new Map<string, { channelId: string; createdAt: string; authorId: string }>()
   handshakes: {
     channelId: string
     epoch: number
+    generation: number
     sender: string
     commit: string
     /** Sunucu kabul zamanı (ISO); testler geçmişe çekebilir. */
@@ -45,6 +82,7 @@ export class FakeServer {
     id: string
     channelId: string
     epoch: number
+    generation: number
     target: string
     welcome: string
     done: boolean
@@ -128,6 +166,23 @@ export class FakeServer {
     this.groups.delete(channelId)
     this.handshakes = this.handshakes.filter((h) => h.channelId !== channelId)
     this.welcomes = this.welcomes.filter((w) => w.channelId !== channelId)
+    for (const k of [...this.joins.keys()]) if (k.startsWith(`${channelId}|`)) this.joins.delete(k)
+  }
+
+  /** E9 Rev.2 mesaj kapısı: yeniden kurulmuş grupta eski grubun şifreli mesajı/düzenlemesi reddedilir. */
+  messageGate(channelId: string, ciphertext: string) {
+    const g = this.groups.get(channelId)
+    if (g && g.generation > 1 && groupIdOf(ciphertext) !== g.groupId) throw fail(409, 'E2EE_GROUP_STALE')
+  }
+
+  /** Gerçek sunucunun "üye sayılır" kuralı: güncel nesilde grubu kuran ya da Welcome yazılmış cihaz. */
+  private countsAsMember(channelId: string, deviceId: string): boolean {
+    const generation = this.groups.get(channelId)?.generation
+    return (
+      this.handshakes.some(
+        (h) => h.channelId === channelId && h.generation === generation && h.epoch === 0 && h.sender === deviceId,
+      ) || this.welcomes.some((w) => w.channelId === channelId && w.generation === generation && w.target === deviceId)
+    )
   }
 
   deviceOfFamily(family: string): Dev | undefined {
@@ -223,7 +278,7 @@ export class FakeServer {
         })
         return ok(out)
       },
-      createGroup: (
+      createGroup: async (
         channelId: string,
         groupId: string,
         commit: string,
@@ -231,15 +286,70 @@ export class FakeServer {
       ) => {
         const me = active()
         if (welcomes.length > 20) throw fail(400, 'VALIDATION_ERROR') // E2EE_WELCOMES_PER_REQUEST
+        if (this.reject.createGroup) throw this.reject.createGroup
         if (this.groups.has(channelId)) throw fail(409, 'E2EE_GROUP_EXISTS')
         this.groups.set(channelId, {
           epoch: 1,
           groupId,
           createdAt: new Date().toISOString(),
+          generation: 1,
+          createdBy: me.id,
         })
-        this.handshakes.push({ channelId, epoch: 0, sender: me.id, commit })
+        this.handshakes.push({ channelId, epoch: 0, generation: 1, sender: me.id, commit })
         this.addWelcomes(channelId, 1, welcomes)
-        return ok({ epoch: 1 })
+        this.dropResponse('createGroup')
+        return { data: { epoch: 1 } }
+      },
+      joinRequest: async (channelId: string) => {
+        const me = active()
+        this.joinCalls.push(channelId)
+        const hook = this.beforeJoin
+        this.beforeJoin = null
+        await hook?.()
+        if (!this.rebuild) throw fail(409, 'E2EE_REBUILD_NOT_ALLOWED')
+        const g = this.groups.get(channelId)
+        if (!g) throw fail(404, 'E2EE_GROUP_NOT_FOUND')
+        if (this.countsAsMember(channelId, me.id)) throw fail(409, 'E2EE_REBUILD_NOT_ALLOWED')
+        const key = `${channelId}|${me.id}|${g.generation}`
+        const fresh = !this.joins.has(key)
+        if (fresh) this.joins.set(key, Date.now())
+        const waitMs = Math.max(0, this.joins.get(key)! + this.joinWaitMs - Date.now())
+        if (fresh) this.onJoinRequest?.(channelId)
+        return { data: { generation: g.generation, waitMs } }
+      },
+      rebuildGroup: async (channelId: string, body: RebuildGroupBody) => {
+        const me = active()
+        if (this.deferRebuild) {
+          this.deferRebuild = false
+          this.late = () => api.rebuildGroup(channelId, body)
+          throw new Error('ağ: zaman aşımı')
+        }
+        this.rebuildCalls++
+        const hook = this.beforeRebuild
+        this.beforeRebuild = null
+        await hook?.()
+        if (this.reject.rebuild) throw this.reject.rebuild
+        if (!this.rebuild) throw fail(409, 'E2EE_REBUILD_NOT_ALLOWED')
+        if (body.welcomes.length > 20 || body.groupId === body.expectedGroupId) throw fail(400, 'E2EE_INVALID_PAYLOAD')
+        if (groupIdOf(body.commit) !== body.groupId) throw fail(400, 'E2EE_INVALID_PAYLOAD')
+        const g = this.groups.get(channelId)
+        if (!g) throw fail(404, 'E2EE_GROUP_NOT_FOUND')
+        const conflict = () => {
+          for (const k of [...this.joins.keys()]) if (k.startsWith(`${channelId}|${me.id}|`)) this.joins.delete(k)
+          return fail(409, 'E2EE_EPOCH_CONFLICT', { currentEpoch: g.epoch })
+        }
+        if (g.epoch !== body.expectedEpoch || g.groupId !== body.expectedGroupId) throw conflict()
+        if (this.countsAsMember(channelId, me.id)) throw fail(409, 'E2EE_REBUILD_NOT_ALLOWED')
+        const at = this.joins.get(`${channelId}|${me.id}|${g.generation}`)
+        if (at === undefined || Date.now() - at < this.joinWaitMs) throw fail(409, 'E2EE_REBUILD_NOT_ALLOWED')
+        const generation = g.generation + 1
+        this.groups.set(channelId, { ...g, groupId: body.groupId, epoch: 1, generation, createdBy: me.id })
+        this.handshakes.push({ channelId, epoch: 0, generation, sender: me.id, commit: body.commit })
+        this.welcomes = this.welcomes.filter((w) => w.channelId !== channelId || w.generation >= generation || w.done)
+        this.addWelcomes(channelId, 1, body.welcomes)
+        for (const k of [...this.joins.keys()]) if (k.startsWith(`${channelId}|`)) this.joins.delete(k)
+        this.dropResponse('rebuild')
+        return { data: { epoch: 1, generation } }
       },
       postCommit: (
         channelId: string,
@@ -254,8 +364,10 @@ export class FakeServer {
           this.conflictOnce = false
           throw fail(409, 'E2EE_EPOCH_CONFLICT', { currentEpoch: g.epoch })
         }
+        if (g.generation > 1 && groupIdOf(commit) !== g.groupId)
+          throw fail(409, 'E2EE_EPOCH_CONFLICT', { currentEpoch: g.epoch })
         if (g.epoch !== epoch) throw fail(409, 'E2EE_EPOCH_CONFLICT', { currentEpoch: g.epoch })
-        this.handshakes.push({ channelId, epoch, sender: me.id, commit })
+        this.handshakes.push({ channelId, epoch, generation: g.generation, sender: me.id, commit })
         g.epoch++
         this.addWelcomes(channelId, g.epoch, welcomes)
         return ok({ epoch: g.epoch })
@@ -263,9 +375,7 @@ export class FakeServer {
       needsSync: () => {
         if (this.noNeedsSync) throw fail(404, 'NOT_FOUND')
         const me = active()
-        const isIn = (ch: string, id: string) =>
-          this.handshakes.some((h) => h.channelId === ch && h.epoch === 0 && h.sender === id) ||
-          this.welcomes.some((w) => w.channelId === ch && w.target === id)
+        const isIn = (ch: string, id: string) => this.countsAsMember(ch, id)
         const channelIds = [...this.groups.keys()].filter((ch) => {
           const users = this.members.get(ch) ?? []
           return (
@@ -276,28 +386,34 @@ export class FakeServer {
         })
         return ok({ channelIds })
       },
-      commits: (channelId: string, since: number) => {
+      commits: async (channelId: string, since: number, generation?: number) => {
         active()
+        const hook = this.beforeCommits
+        this.beforeCommits = null
+        await hook?.()
+        const wanted = generation ?? this.groups.get(channelId)?.generation ?? 1
         const rows = this.handshakes
-          .filter((h) => h.channelId === channelId && h.epoch >= since)
+          .filter((h) => h.channelId === channelId && h.generation === wanted && h.epoch >= since)
           .sort((a, b) => a.epoch - b.epoch)
           .map((h) => ({
             epoch: h.epoch,
+            generation: h.generation,
             commit: h.commit,
             senderDeviceId: h.sender,
             ...(!this.legacyCommits && { createdAt: h.at ?? new Date().toISOString() }),
           }))
-        return ok(rows)
+        return { data: rows }
       },
       welcomes: () => {
         const me = active()
         return ok(
           this.welcomes
-            .filter((w) => w.target === me.id && !w.done)
+            .filter((w) => w.target === me.id && !w.done && !this.holdWelcomes)
             .map((w) => ({
               id: w.id,
               channelId: w.channelId,
               epoch: w.epoch,
+              generation: w.generation,
               welcome: w.welcome,
             })),
         )
@@ -333,8 +449,11 @@ export class FakeServer {
     epoch: number,
     list: { deviceId: string; welcome: string }[],
   ) {
+    const generation = this.groups.get(channelId)!.generation
     for (const w of list) {
+      this.joins.delete(`${channelId}|${w.deviceId}|${generation}`)
       this.welcomes.push({
+        generation,
         id: `w${++this.seq}`,
         channelId,
         epoch,
@@ -343,6 +462,12 @@ export class FakeServer {
         done: false,
       })
     }
+  }
+
+  private dropResponse(of: 'createGroup' | 'rebuild') {
+    if (this.loseResponse !== of) return
+    this.loseResponse = null
+    throw new Error('ağ: cevap kayboldu')
   }
 
   private devicesOfUser(userId: string, hide: Set<string>) {
@@ -365,6 +490,8 @@ export class FakeServer {
       epoch: g?.epoch ?? null,
       groupId: g?.groupId ?? null,
       createdAt: g?.createdAt ?? null,
+      generation: g?.generation ?? null,
+      rebuild: !!g && this.rebuild,
       members: (this.members.get(channelId) ?? []).map((userId) => ({
         userId,
         joinedAt: joined?.get(userId) ?? null,

@@ -13,6 +13,7 @@ import {
 } from '@kankaverse/e2ee-core'
 import { fromB64, toB64 } from './b64'
 import type { E2eeViewSnapshot, Vault } from './ports'
+import { RecoveryStore } from './recoveryStore'
 
 /**
  * Çözme sonucu: ok = metin var; unverified = v2 parmak izi tutmadı ya da yok (gövde yerelde saklanır, tag gelince yeniden doğrulanır; hiçbir yerde gösterilmez); unsupported = bilinmeyen yük sürümü; undecryptable = cihaz gruba
@@ -100,10 +101,13 @@ export function digestOf(ciphertext: Uint8Array): string {
 export class LocalStore {
   private vault: Vault
   private provider: CryptoProvider
+  /** E9: nesil, bekleyen grup, arşivler. */
+  readonly recovery: RecoveryStore
 
   constructor(vault: Vault, provider: CryptoProvider) {
     this.vault = vault
     this.provider = provider
+    this.recovery = new RecoveryStore(vault, provider)
   }
 
   async loadDevice(): Promise<Device | null> {
@@ -279,14 +283,21 @@ export class LocalStore {
     }
   }
 
-  /** Yalnız grup durumunu düşer; çözülmüş mesaj kayıtlarına dokunmaz. */
-  async deleteGroup(channelId: string): Promise<void> {
+  /** E9: yalnız güncel grubu ve ona bağlı işaretleri düşer; üye geçmişi ve satırlar yeni nesle taşınır. */
+  async clearCurrentGroup(channelId: string): Promise<void> {
     await this.vault.delete('groups', channelId)
     await this.vault.delete('groups', `${channelId}:joinedAt`)
     await this.vault.delete('groups', `${channelId}:readEpoch`)
     await this.vault.delete('groups', `${channelId}:behind`)
+    await this.recovery.saveGeneration(channelId, null)
+  }
+
+  /** Geri alma: grup durumunu tümüyle düşer; çözülmüş mesaj kayıtlarına dokunmaz. */
+  async deleteGroup(channelId: string): Promise<void> {
+    await this.clearCurrentGroup(channelId)
     await this.vault.delete('groups', `${channelId}:seen`) // bayat grubun üye geçmişi yeni gruba taşınmaz
     await this.vault.delete('groups', `${channelId}:ids`)
+    await this.recovery.deletePrevLeaves(channelId)
   }
 
   /** Mesaj yazımı/silmesi sayacı (yalnız bellekte): arama önbelleği bununla bayatlığını anlar. */

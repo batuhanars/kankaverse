@@ -11,6 +11,7 @@ import { frankingSuite } from './frankingSuite'
 import { notificationSuite } from './notificationSuite'
 import { welcomeQueueSuite } from './welcomeQueueSuite'
 import { deviceSyncSuite } from './deviceSyncSuite'
+import { recoverySuite } from './recoverySuite'
 
 // Mobil yolu: crypto.subtle'sız saf noble sağlayıcısı aynı akışı geçmeli.
 flowSuite('pure', pureProvider)
@@ -25,3 +26,4 @@ identitySuite('pure') // E7; beforeEach ve sunucu flowSuite'ten gelir
 localSearchSuite('pure') // E7 Parça B
 welcomeQueueSuite('pure') // C77; beforeEach ve sunucu flowSuite'ten gelir
 deviceSyncSuite('pure') // E9 adım 1; beforeEach ve sunucu flowSuite'ten gelir
+recoverySuite('pure') // E9 adım 2; beforeEach ve sunucu flowSuite'ten gelir

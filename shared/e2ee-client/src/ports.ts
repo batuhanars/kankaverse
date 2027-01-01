@@ -42,6 +42,19 @@ export interface E2eeChannelState {
   members: E2eeMemberInfo[]
   /** E2 §2.3: 1-1'de hep []. Eski sunucu yanıtında/önbelleğinde yok sayılır. */
   formerMembers?: E2eeFormerMemberInfo[]
+  /** E9: grubun nesli (yeniden kurulunca artar). Eski sunucuda alan yok. */
+  generation?: number | null
+  /** E9: bu kanalda yeniden kurma açık mı. Eski sunucuda alan yok = kapalı. */
+  rebuild?: boolean
+}
+
+/** E9: `POST /rebuild` gövdesi. `expected*` güncel grubu söyler; arada commit atıldıysa 409. */
+export interface RebuildGroupBody {
+  groupId: string
+  commit: string
+  welcomes: E2eeWelcomeItem[]
+  expectedGroupId: string
+  expectedEpoch: number
 }
 
 /** Cihaz görünümünün çıkarıldığı alt küme (önbelleğe de bu yazılır, E3 §9.1). */
@@ -49,6 +62,7 @@ export type E2eeViewSnapshot = Pick<E2eeChannelState, 'members' | 'formerMembers
 
 export interface E2eeCommitRow {
   epoch: number
+  generation?: number
   commit: string
   senderDeviceId: string
   /** Commit'in sunucuca kabul zamanı (ISO). Eski sunucuda yok: "yeni cihaz" satırı yerel saatle yazılır. */
@@ -59,6 +73,7 @@ export interface E2eeWelcomeRow {
   id: string
   channelId: string
   epoch: number
+  generation?: number
   welcome: string
 }
 
@@ -187,7 +202,11 @@ export interface E2eeApi {
     commit: string,
     welcomes: E2eeWelcomeItem[],
   ): Promise<Reply<{ epoch: number }>>
-  commits(channelId: string, since: number): Promise<Reply<E2eeCommitRow[]>>
+  /** `generation` verilmezse güncel nesil (parametre hiç gönderilmez). */
+  commits(channelId: string, since: number, generation?: number): Promise<Reply<E2eeCommitRow[]>>
+  /** E9 §4.2: katılma isteği; `waitMs` = yeniden kurmaya kalan süre (sunucu sayar). */
+  joinRequest(channelId: string): Promise<Reply<{ generation: number; waitMs: number }>>
+  rebuildGroup(channelId: string, body: RebuildGroupBody): Promise<Reply<{ epoch: number; generation: number }>>
   welcomes(): Promise<Reply<E2eeWelcomeRow[]>>
   /** E9 §3: bu cihazın grubunda olduğu, eksik üye cihazı bulunan kanallar. Eski sunucuda uç yok (404). */
   needsSync(): Promise<Reply<{ channelIds: string[] }>>
@@ -331,4 +350,20 @@ export interface EngineDeps {
   yieldToUi?: () => Promise<void>
   /** İsteğe bağlı ölçüm: yalnız süre (ms) ve adet. İçerik ASLA verilmez. */
   metric?: (name: string, ms: number, count: number) => void
+  /** E9 bekleme süreleri; yalnız testler verir. */
+  joinTimings?: Partial<JoinTimings>
+}
+
+/** E9 §4: gruba girmeyi beklerken kullanılan süreler (ms). */
+export interface JoinTimings {
+  /** İki deneme arasındaki en kısa ara. */
+  minGapMs: number
+  /** "Hazırlanıyor" en çok bu kadar sürer. */
+  deadlineMs: number
+  /** Karşı tarafın cihazı yokken yeniden bakma aralığı. */
+  peerRecheckMs: number
+  /** Herkes aynı anda yeniden kurmasın diye eklenen rastgele süre tavanı. */
+  jitterMs: number
+  /** Sunucu isteği/kurmayı reddedince (durum değişti) yeniden okuma aralığı. */
+  retryMs: number
 }

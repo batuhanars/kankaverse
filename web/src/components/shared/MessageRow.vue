@@ -421,7 +421,7 @@ const rowStyle = computed(() => {
     <!-- Sağ: içerik sütunu -->
     <div
       class="flex-1 min-w-0"
-      :style="message.localStatus === 'sending' ? 'opacity: 0.55;' : ''"
+      :class="message.localStatus === 'sending' ? '[&>:not([role=status])]:opacity-55' : ''"
     >
       <!-- Grup başı başlık: kullanıcı adı + saat + (düzenlendi) + pin rozeti -->
       <div v-if="isGroupStart" class="flex items-baseline gap-2 mb-0.5">
@@ -567,6 +567,20 @@ const rowStyle = computed(() => {
         </div>
 
       </template>
+
+      <!-- E9: şifre hazırlanıyor / karşı taraf bekleniyor. "Sil" beklemeyi iptal eder. -->
+      <div
+        v-if="message.localStatus === 'sending' && message.localWait"
+        class="flex flex-wrap items-center gap-x-2 mt-0.5 text-[12px]"
+        style="color: var(--kv-text-muted);"
+        role="status"
+      >
+        <span>{{ message.localWait }}</span>
+        <span aria-hidden="true">·</span>
+        <button type="button" class="underline cursor-pointer hover:opacity-80" @click="emit('discard', message)">
+          {{ t('message.local.discard') }}
+        </button>
+      </div>
 
       <!-- C29: gönderilemedi satırı (tehlike rengi) + Tekrar dene · Sil -->
       <div

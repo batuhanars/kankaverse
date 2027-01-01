@@ -1,5 +1,12 @@
 import type { MessageDto } from '@/api/messages';
-import { DeviceRemovedError, GroupNotReadyError } from '@kankaverse/e2ee-client';
+import {
+  DeviceRemovedError,
+  GroupNotReadyError,
+  PeerNoDeviceError,
+  SendAbortedError,
+  type WaitInfo,
+} from '@kankaverse/e2ee-client';
+import { useDmStore } from '@/stores/dm';
 import { sendMessage } from '@/stores/e2ee';
 import { useAuthStore } from '@/stores/auth';
 import { useMessagesStore } from '@/stores/messages';
@@ -20,6 +27,21 @@ import { t } from '@/i18n';
 // Ayni kanaldaki gonderimler sirayla sunucuya gider (art arda hizli yazinca sira bozulmasin).
 // Bir mesajin basarisizligi siradakini bloklamaz: her halka kendi hatasini yutar.
 const queues = new Map<string, Promise<void>>();
+// E9: nonce -> iptal kolu ("Sil" bekleyen ya da sirasini bekleyen gonderimi durdurur).
+const aborts = new Map<string, AbortController>();
+
+/** E9: 1-1'de sohbet basligindaki ad; ad yoksa ve grupta genel cumle. */
+function peerText(channelId: string): string {
+  const dm = useDmStore.getState().channels.find((c) => c.id === channelId);
+  if (dm?.type === 'GROUP_DM') return t('e2ee.wait.peerGroup');
+  const name = dm?.type === 'DM' ? dm.otherUser.username : null;
+  return name ? t('e2ee.wait.peer', { name }) : t('e2ee.wait.peerUnknown');
+}
+
+function waitText(channelId: string, wait: WaitInfo | null): string | undefined {
+  if (!wait) return undefined;
+  return wait.kind === 'preparing' ? t('e2ee.wait.preparing') : peerText(channelId);
+}
 
 // Yeni bagimlilik eklenmez (expo-crypto kurulu degil): zaman + rastgelelik yeterli, nonce yalniz
 // bu oturumda gecici mesaji eslemek icin var, guvenlik anahtari degil.
@@ -28,8 +50,9 @@ function newNonce(): string {
 }
 
 /** Sunucu `message`'i (Turkce) varsa o; cevap hic gelmediyse (ag) "Baglanti yok" metni. */
-function errorText(e: unknown): string {
+function errorText(channelId: string, e: unknown): string {
   // E1: yerel şifreleme hataları (ağ hatası değil): kullanıcıya doğru sebep, "Tekrar dene" çalışır.
+  if (e instanceof PeerNoDeviceError) return peerText(channelId);
   if (e instanceof GroupNotReadyError) return t('e2ee.errors.notReady');
   if (e instanceof DeviceRemovedError) return t('e2ee.errors.deviceRemoved');
   const response = (e as { response?: { data?: { message?: string } } }).response;
@@ -38,14 +61,27 @@ function errorText(e: unknown): string {
 }
 
 function transmit(channelId: string, nonce: string, text: string, replyToId: string | undefined) {
+  const abort = new AbortController();
+  aborts.set(nonce, abort);
   const run = async () => {
     const store = useMessagesStore.getState();
     try {
-      const message = await sendMessage(channelId, text, replyToId, undefined, nonce);
+      if (abort.signal.aborted) return; // sirasi gelmeden silindi
+      const message = await sendMessage(channelId, text, replyToId, undefined, nonce, {
+        signal: abort.signal,
+        onWait: (wait) => store.patchPending(channelId, nonce, { localWait: waitText(channelId, wait) }),
+      });
       // Eslestirme store'da (appendMessage): WS yayini once geldiyse id dedup'a takilir.
       store.appendMessage(message);
     } catch (e) {
-      store.patchPending(channelId, nonce, { localStatus: 'failed', localError: errorText(e) });
+      if (e instanceof SendAbortedError) return; // kullanici sildi ya da oturum kapandi: hata degil
+      store.patchPending(channelId, nonce, {
+        localStatus: 'failed',
+        localWait: undefined,
+        localError: errorText(channelId, e),
+      });
+    } finally {
+      if (aborts.get(nonce) === abort) aborts.delete(nonce);
     }
   };
   const next = (queues.get(channelId) ?? Promise.resolve()).then(run);
@@ -94,5 +130,7 @@ export function retryOptimistic(message: MessageDto) {
 
 /** Yalniz yerelden kaldirir (sunucuya hicbir sey gitmez). */
 export function discardOptimistic(message: MessageDto) {
-  if (message.nonce) useMessagesStore.getState().removePending(message.channelId, message.nonce);
+  if (!message.nonce) return;
+  aborts.get(message.nonce)?.abort();
+  useMessagesStore.getState().removePending(message.channelId, message.nonce);
 }

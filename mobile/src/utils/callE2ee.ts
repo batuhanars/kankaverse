@@ -146,14 +146,18 @@ function keyError(e: unknown): CallE2eeError {
  * `room.connect`'ten ÖNCE: anahtarı türet, yuvaya yaz, yöneticiyi kur.
  * Herhangi bir adım tutmazsa `CallE2eeError` fırlar; çağıran BAĞLANMAZ (§1.4 geri düşme yok).
  */
-export async function prepareCallCrypto(channelId: string, serverEpoch: number): Promise<CallCrypto> {
-  const first = await callKeyFor(channelId, serverEpoch).catch((e: unknown) => {
+export async function prepareCallCrypto(
+  channelId: string,
+  serverEpoch: number,
+  serverGeneration?: number | null,
+): Promise<CallCrypto> {
+  const first = await callKeyFor(channelId, serverEpoch, serverGeneration).catch((e: unknown) => {
     throw keyError(e);
   });
   // Varsayılanlar (tuz, halka boyu, sihirli baytlar) web ile aynı; değiştirilirse iki tarafta birden.
   const provider = new RNKeyProvider({ sharedKey: true });
   await provider.setSharedKey(toB64(first.key), 0);
-  let epoch = first.epoch;
+  let { epoch, generation } = first;
 
   // Yenilemeler sıraya girer: iki olay üst üste gelse de yuvaya eski anahtar sonradan yazılmaz.
   let queue: Promise<void> = Promise.resolve();
@@ -165,12 +169,13 @@ export async function prepareCallCrypto(channelId: string, serverEpoch: number):
   // bunu ortak anahtara yönlendirdiği için native sağlayıcı doğrudan çağrılır. Sonradan katılan, güncel ortak
   // anahtarın kopyasını alır.
   const refreshOnce = async () => {
-    const next = await callKeyFor(channelId, epoch);
-    if (next.epoch === epoch) return;
+    const next = await callKeyFor(channelId, epoch, generation);
+    // E9: yeniden kurulan grupta epoch aynı kalabilir; nesil de karşılaştırılır.
+    if (next.epoch === epoch && next.generation === generation) return;
     const key = toB64(next.key);
     await provider.setSharedKey(key, 0);
     await Promise.all(manager.identities().map((id) => provider.rtcKeyProvider.setKey(id, key, 0)));
-    epoch = next.epoch;
+    ({ epoch, generation } = next);
   };
 
   return {

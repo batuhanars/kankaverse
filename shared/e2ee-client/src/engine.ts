@@ -13,7 +13,6 @@ import { fromB64, toB64 } from './b64'
 import {
   assertNoStaleLeavesOffline,
   DeviceRemovedError,
-  groupForSend,
   openChannel,
   syncChannel,
   syncGuarded,
@@ -35,8 +34,11 @@ import { OFFLINE_API, withViewCache } from './viewCache'
 import { channelRecords, enrichHits, matchRecords, searchable, type LocalSearchHit } from './localSearch'
 import { processWelcomes } from './welcomes'
 import { e2eeErrorTag } from './errors'
+import { JoinWaiters, prepareGroup, type SendOptions } from './joinWait'
+import { postSealed } from './sendSealed'
 
 export type { WarningHandler }
+export type { SendOptions, WaitInfo } from './joinWait'
 
 /** Güvenli rastgelelik yoksa motor BAŞLAMAZ (§5): anahtarlar tahmin edilebilir olurdu. */
 function assertRandom(): void {
@@ -109,6 +111,8 @@ export class E2eeEngine {
   private log: (message: string, error?: unknown) => void
   private yieldToUi: EngineDeps['yieldToUi']
   private metric: EngineDeps['metric']
+  /** E9: gruba girmeyi bekleyen gönderimler. */
+  private joins: JoinWaiters
   private own: OwnPlain = new Map()
   private lastPendingSync = -Infinity
   /** E9: son geçmiş çözmesi yarıda kalan kanallar; okuma sonrası eşitleme de sınırlı kalır. */
@@ -149,6 +153,7 @@ export class E2eeEngine {
     this.log = deps.log ?? ((m, e) => (e === undefined ? console.error(m) : console.error(m, e)))
     this.yieldToUi = deps.yieldToUi
     this.metric = deps.metric
+    this.joins = new JoinWaiters(deps.joinTimings)
     this.identity = api
       ? new IdentityManager({
           userId,
@@ -300,13 +305,14 @@ export class E2eeEngine {
   }
 
   open(channelId: string): Promise<ChannelInfo> {
-    return this.run((ctx) => openChannel(ctx, channelId))
+    return this.run((ctx) => openChannel(ctx, channelId)).finally(() => this.joins.wake(channelId))
   }
 
   /** e2ee:welcome: yeni Welcome'lar işlenir, katılınan kanallar eşitlenir. */
   onWelcome(): Promise<string[]> {
     return this.run(async (ctx) => {
       const joined = await processWelcomes(ctx)
+      for (const id of joined) this.joins.wake(id)
       // C77 §2: bir kanalın senkron hatası diğer katılınan kanalların senkronunu durdurmaz (sonraki olayda yeniden).
       for (const id of joined) {
         await syncGuarded(ctx, id).catch((e) => this.log(`[e2ee] Welcome sonrası senkron: ${e2eeErrorTag(e)}`))
@@ -325,7 +331,7 @@ export class E2eeEngine {
       if ((await syncGuarded(ctx, channelId)) !== 'skipped' || !history) return
       await this.readHistory(ctx, channelId, await history.latest(), history.older, {})
       await this.syncRead(ctx, channelId)
-    })
+    }).finally(() => this.joins.wake(channelId))
   }
 
   /**
@@ -363,6 +369,7 @@ export class E2eeEngine {
   /** E9 §3: açılışta ve yeniden bağlanınca kaçan `devices-changed` haberlerini yakalar. Hata fırlatmaz. */
   async syncPending(): Promise<string[]> {
     const now = Date.now()
+    this.joins.wake() // yeniden bağlanma: bekleyen gönderimler durumu tazelesin
     if (now - this.lastPendingSync < PENDING_SYNC_MIN_INTERVAL_MS) return []
     this.lastPendingSync = now
     try {
@@ -377,21 +384,40 @@ export class E2eeEngine {
    * E8 §4.1: arama anahtarı (bellekte kalır, kalıcı yazılmaz). `serverEpoch` = token cevabındaki `e2eeEpoch`.
    * Türetilemiyorsa `CallKeyUnavailableError` fırlatır; çağıran aramaya şifresiz BAĞLANMAZ.
    */
-  callKey(channelId: string, serverEpoch: number): Promise<{ key: Uint8Array; epoch: number }> {
-    return this.run((ctx) => deriveCallKey(ctx, channelId, serverEpoch))
+  callKey(
+    channelId: string,
+    serverEpoch: number,
+    serverGeneration?: number | null,
+  ): Promise<{ key: Uint8Array; epoch: number; generation: number }> {
+    return this.run((ctx) => deriveCallKey(ctx, channelId, serverEpoch, serverGeneration))
   }
 
   /**
    * Metni şifreler. `null` = DM şifresiz kalacak (karşı taraf uygun değil), çağıran düz gönderir.
    * Düz metin özetle eşleşecek şekilde bellekte tutulur: WS yankısı HTTP cevabından önce gelirse,
    * kendi mesajımızı çözemediğimiz için ekran buradan okur.
+   * E9: grupta değilsek ve yeniden kurma açıksa hazır olana kadar bekler (`opts`, joinWait.ts).
    */
-  encrypt(channelId: string, text: string): Promise<SentCipher | null> {
-    return this.run(async (ctx) => {
-      const group = await groupForSend(ctx, channelId)
-      if (!group) return null
-      return this.seal(ctx, group, channelId, text)
-    })
+  encrypt(channelId: string, text: string, opts: SendOptions = {}): Promise<SentCipher | null> {
+    return this.joins.run(channelId, opts, () =>
+      this.run(async (ctx) => {
+        this.joins.check(opts.signal) // kilit sırasında silinmiş olabilir
+        const step = await prepareGroup(ctx, channelId, this.joins.timings)
+        if ('wait' in step) return step
+        this.joins.check(opts.signal)
+        return { done: step.group ? await this.seal(ctx, step.group, channelId, text) : null }
+      }),
+    )
+  }
+
+  /** E9: şifrele + gönder; sunucu "eski grup" derse yeni grupla yeniden dener. null = DM şifresiz. */
+  sendSealed<T>(
+    channelId: string,
+    text: string,
+    post: (cipher: SentCipher) => Promise<T>,
+    opts: SendOptions = {},
+  ): Promise<T | null> {
+    return postSealed(() => this.encrypt(channelId, text, opts), post, opts.signal)
   }
 
   /**
@@ -692,12 +718,14 @@ export class E2eeEngine {
    */
   release(): void {
     this.closed = true
+    this.joins.close()
     this.own.clear()
   }
 
   /** Çıkış: bu kullanıcının tüm yerel şifreli deposunu siler. */
   async destroy(): Promise<void> {
     this.closed = true
+    this.joins.close()
     this.own.clear()
     this.searchCache = null
     await this.vault.destroy()
