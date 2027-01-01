@@ -147,3 +147,18 @@ Ek: `tsc`, jest (DB'li spec'ler dahil), vitest, web build, mobile typecheck + es
 - **Bilinen sınır:** eski grubun Welcome'ını hiç almamış cihaz, yeniden kurmadan önce ona gönderilen mesajları açamaz (bekleyen Welcome silinir).
 - **Kurucu cihaz üyelik dönemine bağlıdır:** gruptan çıkarılıp geri eklenen kurucu, kuruluş commit'i şimdiki üyeliğinden eskiyse grupta sayılmaz (`needs-sync` ve yeniden kurma kapısı). Aksi halde ne eklenebilir ne yeniden kurabilirdi.
 - **İstemci adımına not:** epoch çakışmasında `currentEpoch` gönderilenle aynı olabilir (nesil değişmiştir); istemci durumu, `groupId` dahil, baştan okur. Welcome'a katılırken cihaz kaydından sonra, grup kaydından önce kapanma da bu adımda ele alınır: sunucu Welcome'ı teslim sayarsa cihaz yeniden kuramaz.
+
+## §12 Rev.3 (2027-01-01, Adım 2 istemci kararları)
+- **Açılış yalnız dürter, gönderim kurar.** Sohbet açılınca grupta olmayan cihaz katılma isteği yollar; yeniden kurma yalnız mesaj gönderilirken yapılır. Bekleme süresi açılışta başladığı için gönderimde çoğunlukla kısalır.
+- 🔴 **Bekleme kilit DIŞINDA.** 20 sn boyunca motor kilidi tutulmaz (Welcome ancak öyle işlenir). Welcome ya da `devices-changed` bekleyeni erken uyandırır. Hazırlık en çok 90 sn sürer, sonra mesaj "Tekrar dene" ile kalır.
+- 🔴 **Kurulan grup, sunucuya gitmeden önce yerelde "bekleyen" olarak saklanır** (ilk kurulum ve yeniden kurma). Sunucu kabul edip cevap kaybolursa ya da uygulama o an kapanırsa cihaz üye sayılır ama grubu olmazdı: kalıcı kilit. Sonraki okumada sunucunun `groupId`'si bekleyenle aynıysa grup oradan alınır. Kesin ret (HTTP cevabı olan 4xx) bekleyeni siler, belirsiz hata silmez.
+- 🔴 **Welcome'da önce grup, sonra cihaz yazılır** (eski sıranın tersi). Arada kapanırsa anahtar hâlâ durur, Welcome yeniden işlenir ve kayıp olmaz.
+- Bekleyen grup birden çok olabilir (yolda kalan istek sonraki denemeden sonra da ulaşabilir); hepsi ancak cihaz güncel grupta ETKİN olunca silinir.
+- **Arşivde tanınmayan cihazın commit'i** uygulanmaz, arkasındaki eski mesajlar geçici olarak "çözülemedi" kalır; güncel sohbet okunmaya devam eder ve uyarı bandı çıkmaz. Güncel grupta kural aynen sürer (uyarı + durma).
+- **Arşiv:** yalnız nesil değişiminde ve grup etkinse. Arşiv mesajın epoch'una TAM o kadar ilerletilir (sonrasına değil), yalnız geçmiş okunurken; canlı tek mesaj arşivi ilerletmez. Çıkarılmış (pasif) eski grup arşivlenmez.
+- **Çözmede grup seçimi:** başlıktaki `groupId` sunucunun güncel grubuysa ve yerelde yoksa sonuç geçicidir, kalıcı "çözülemedi" yazılmaz. Bilinmeyen eski grup ise cihaz öncesi sayılır.
+- **Cihaz satırı:** önceki grubun bilinen yaprakları nesil değişiminde saklanır, yeni grup bununla karşılaştırılır; sabitlenmiş kimlikler ve görülen üyeler nesil değişiminde silinmez. Önceki grubu hiç görmemiş yeni cihaz karşılaştıramaz, orada ilk görüş kuralı geçerlidir.
+- `commits` isteği yerel grubun neslini açıkça söyler (durum okuma ile commit okuma arasında yeniden kurulursa yabancı commit işlenmesin). Sunucu nesil bildirmiyorsa alan gönderilmez.
+- **Karşı tarafın cihazı yoksa** mesaj ekranda bekler (süre sınırı yok, silinebilir), cihaz gelince kendiliğinden gider. Bekleyen mesaj bugünkü gibi yalnız bellektedir: uygulama kapanırsa gider. Bekleme göstergesi olmayan yollarda (ekli gönderim, paylaşım, düzenleme) bu durum hemen hata metni olur, içerik kutuda kalır.
+- **Hızlı cevap** bayat grupla reddedilirse bildirimde bugünkü "Gönderilemedi: {metin}" kalır, kullanıcı uygulamadan gönderir; otomatik yeniden gönderme yok.
+- **Kapsam dışı, bilinen:** sıradan üyelik commit'inin cevabı kaybolursa cihaz kendi commit'ini işleyemez (D110 ailesi).

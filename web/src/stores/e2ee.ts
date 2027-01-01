@@ -6,14 +6,8 @@ import { useDmStore } from '@/stores/dm'
 import { useE2eeBackupStore } from '@/stores/e2eeBackup'
 import { useE2eeNoticesStore } from '@/stores/e2eeNotices'
 import { useE2eeTransferStore } from '@/stores/e2eeTransfer'
-import { CallKeyUnavailableError, e2eeErrorTag } from '@kankaverse/e2ee-client'
-import type {
-  ChannelInfo,
-  E2eeEngine,
-  EvidenceItem,
-  SentCipher,
-  WarningKind,
-} from '@kankaverse/e2ee-client'
+import { CallKeyUnavailableError, e2eeErrorTag, type SendOptions } from '@kankaverse/e2ee-client'
+import type { ChannelInfo, E2eeEngine, EvidenceItem, WarningKind } from '@kankaverse/e2ee-client'
 import { startWebEngine } from '@/lib/e2ee/adapter'
 import { announceDeviceLimit, isDeviceLimit } from '@/lib/e2ee/deviceNotices'
 import { destroyAllVaults } from '@/lib/e2ee/vault'
@@ -278,11 +272,10 @@ export const useE2eeStore = defineStore('e2ee', () => {
     return out // E5b Parça C: çağıran son mesajın cihaz öncesi olup olmadığını görür
   }
 
-  /** Gönderim öncesi: şifreli yük, ya da `null` (şifresiz DM / E2EE kapalı: çağıran düz gönderir). */
-  async function prepareSend(channelId: string, text: string): Promise<SentCipher | null> {
+  /** Şifrelenecek kanalsa motor, değilse null (bugünkü düz yol). */
+  async function encryptorFor(channelId: string) {
     await ready
-    if (!engine.value || !isEncryptableDm(channelId)) return null
-    return engine.value.encrypt(channelId, text)
+    return engine.value && isEncryptableDm(channelId) ? engine.value : null
   }
 
   /** Sunucu şifreli mesajı kabul etti: düz metni yerele yaz, ekran için çözülmüş hali döndür. */
@@ -304,10 +297,18 @@ export const useE2eeStore = defineStore('e2ee', () => {
     replyToId?: string,
     attachmentIds?: string[],
     nonce?: string,
+    opts?: SendOptions,
   ): Promise<MessageDto> {
-    const cipher = await prepareSend(channelId, text)
-    const { data } = cipher
-      ? await messagesApi.sendEncrypted(channelId, cipher, replyToId, nonce, attachmentIds)
+    const encryptor = await encryptorFor(channelId)
+    // E9: sunucu "eski grup" derse yeni grupla yeniden şifrelenir (aynı nonce).
+    const sealed = await encryptor?.sendSealed(
+      channelId,
+      text,
+      (cipher) => messagesApi.sendEncrypted(channelId, cipher, replyToId, nonce, attachmentIds),
+      opts,
+    )
+    const { data } = sealed
+      ? sealed
       : await messagesApi.send(channelId, text, replyToId, attachmentIds, nonce)
     return (await afterSend(data)) ?? data
   }
@@ -319,10 +320,11 @@ export const useE2eeStore = defineStore('e2ee', () => {
     text: string,
   ): Promise<MessageDto | null> {
     await ready
-    const cipher = await engine.value?.encrypt(channelId, text)
-    if (!cipher) throw new Error('Şifreli düzenleme için grup yok')
-    const { data } = await messagesApi.editEncrypted(channelId, messageId, cipher)
-    return afterSend(data)
+    const sealed = await engine.value?.sendSealed(channelId, text, (cipher) =>
+      messagesApi.editEncrypted(channelId, messageId, cipher),
+    )
+    if (!sealed) throw new Error('Şifreli düzenleme için grup yok')
+    return afterSend(sealed.data)
   }
 
   /**
@@ -358,10 +360,11 @@ export const useE2eeStore = defineStore('e2ee', () => {
   async function callKey(
     channelId: string,
     serverEpoch: number,
-  ): Promise<{ key: Uint8Array; epoch: number }> {
+    serverGeneration?: number | null,
+  ): Promise<{ key: Uint8Array; epoch: number; generation: number }> {
     await ready
     if (!engine.value) throw new CallKeyUnavailableError('NOT_MEMBER')
-    return engine.value.callKey(channelId, serverEpoch)
+    return engine.value.callKey(channelId, serverEpoch, serverGeneration)
   }
 
   return {

@@ -19,13 +19,18 @@ export async function deriveCallKey(
   ctx: E2eeContext,
   channelId: string,
   serverEpoch: number,
-): Promise<{ key: Uint8Array; epoch: number }> {
+  serverGeneration?: number | null,
+): Promise<{ key: Uint8Array; epoch: number; generation: number }> {
   await openChannel(ctx, channelId)
   const skipped = (await syncGuarded(ctx, channelId)) === 'skipped'
   const group = skipped ? await advancedCopy(ctx, channelId) : await ctx.store.loadGroup(channelId)
   if (!group || !group.isActive) throw new CallKeyUnavailableError('NOT_MEMBER')
-  if (group.epoch < serverEpoch) throw new CallKeyUnavailableError('STALE')
-  return group.exportCallKey(channelId)
+  // E9: yeniden kurulan grupta epoch baştan sayılır; önce nesil, aynı nesilde epoch karşılaştırılır.
+  const local = await ctx.store.recovery.loadGeneration(channelId)
+  const known = local !== null && serverGeneration != null
+  const behind = known ? local < serverGeneration || (local === serverGeneration && group.epoch < serverEpoch) : group.epoch < serverEpoch
+  if (behind) throw new CallKeyUnavailableError('STALE')
+  return { ...(await group.exportCallKey(channelId)), generation: local ?? 1 }
 }
 
 /**
@@ -37,9 +42,10 @@ async function advancedCopy(ctx: E2eeContext, channelId: string): Promise<Group 
   if (!group) return null
   const { data: state } = await ctx.api.channelState(channelId)
   const { registered } = devicesOf(state)
+  const generation = (await ctx.store.recovery.loadGeneration(channelId)) ?? undefined
   await guardUntrusted(ctx, channelId, async () => {
     while (group.isActive) {
-      const { data } = await ctx.api.commits(channelId, group.epoch)
+      const { data } = await ctx.api.commits(channelId, group.epoch, generation)
       if (data.length === 0 || data[0].epoch !== group.epoch) return
       for (const row of data) {
         if (row.epoch !== group.epoch) break

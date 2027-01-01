@@ -1,15 +1,15 @@
 // Bekleyen Welcome'lar: gruba katılma (E1 §2.4). Kimlik doğrulama çekirdekte: Welcome'daki ağacın
 // HER yaprağı sunucu listesine karşı bayt-bayt doğrulanır, tanınmayan varsa katılım reddedilir.
-import { NoMatchingKeyPackageError, joinFromWelcome, type Device } from '@kankaverse/e2ee-core'
+import { NoMatchingKeyPackageError, joinFromWelcome, type Device, type Group } from '@kankaverse/e2ee-core'
 import type { E2eeWelcomeRow } from './ports'
 import { fromB64, toB64 } from './b64'
 import { guardUntrusted } from './commitSync'
 import type { E2eeContext } from './context'
 import { e2eeErrorTag, isChannelGoneError } from './errors'
-import { observeLeaves } from './deviceNotices'
 import { topUpKeyPackages } from './deviceSetup'
-import { devicesOf } from './registry'
-import { isStaleGroup } from './staleGroup'
+import { installGroup, observeNewTree } from './groupInstall'
+import { devicesOf, type ChannelDevices } from './registry'
+import { isStaleGroup, settleLocalGroup } from './staleGroup'
 
 /**
  * Yerel grup yoksa, bu cihaz gruptan çıkarılmışsa ya da yerel grup BAYATSA (groupId sunucudakiyle
@@ -18,8 +18,7 @@ import { isStaleGroup } from './staleGroup'
  */
 async function joinOne(ctx: E2eeContext, device: Device, row: E2eeWelcomeRow): Promise<boolean> {
   const { data } = await ctx.api.channelState(row.channelId)
-  const local = await ctx.store.loadGroup(row.channelId)
-  const activeLocal = local && local.isActive && !isStaleGroup(local, data) ? local : null
+  const before = await ctx.store.loadGroup(row.channelId)
   const devices = devicesOf(data)
   const { registered } = devices // iptaller ve eski üyeler dahil: ağaçta geçmişten kalan yaprak olabilir
   const group = await guardUntrusted(ctx, row.channelId, () =>
@@ -27,19 +26,35 @@ async function joinOne(ctx: E2eeContext, device: Device, row: E2eeWelcomeRow): P
   )
   // Sunucunun güncel grubuna ait olmayan Welcome (eski grubun artığı) işlenmez, yerel durum bozulmaz.
   if (data.groupId && toB64(group.groupId) !== data.groupId) return false
+  if (data.encrypted) await settleLocalGroup(ctx, row.channelId, data) // bayat grup ÖNCE arşive (E9)
+  const local = await ctx.store.loadGroup(row.channelId)
+  const activeLocal = local && local.isActive && !isStaleGroup(local, data) ? local : null
   // Yerel grup aktif görünüyorsa Welcome yalnız DAHA YENİ epoch'a aitse işlenir: cihaz çıkarıldı ama çıkarma
   // commit'ini hiç işlemedi (soket odasından düştü) ve geri eklendi (sahip bulgusu 2026-11-13). Aynı ya da
   // eski epoch'taki Welcome bayattır; atılır.
-  if (activeLocal && group.epoch <= activeLocal.epoch) return false
-  // Katılma KeyPackage'ı tüketir: önce cihaz, sonra grup diske (yarıda kalırsa Welcome yeniden gelir).
-  await ctx.store.saveDevice(device)
-  await ctx.store.saveGroup(row.channelId, group)
-  await ctx.store.saveJoinedAt(row.channelId, Date.now())
-  await ctx.store.saveReadEpoch(row.channelId, group.epoch) // E9: hiç okunmadan ileri sarma sınırı buradan sayılır
-  await ctx.store.saveBehind(row.channelId, false)
-  await observeLeaves(ctx, row.channelId, group, devices) // E2 §3.3: bu andan sonraki eklemeler "yeni cihaz"
-  if (local && !local.isActive) ctx.warn(row.channelId, null) // çıkarılmıştık, geri eklendik: "çıkarıldı" bandı kalkar
+  if (activeLocal && group.epoch <= activeLocal.epoch) {
+    // Aynı grup, aynı epoch: grup yazılıp cihaz yazılamadan kapanmışız; yarım kalanı tamamla.
+    const replay = toB64(group.groupId) === toB64(activeLocal.groupId) && group.epoch === activeLocal.epoch
+    if (replay) await finishReplay(ctx, device, row.channelId, activeLocal, devices)
+    return false
+  }
+  // 🔴 R7 (E9 §12): önce grup, sonra cihaz. Arada kapanırsa anahtar paketi durur, Welcome yeniden işlenir.
+  const fresh = { group, devices, generation: data.generation ?? null }
+  await installGroup(ctx, row.channelId, fresh, () => ctx.store.saveDevice(device))
+  if (before && !before.isActive) ctx.warn(row.channelId, null) // çıkarılmıştık, geri eklendik: "çıkarıldı" bandı kalkar
   return true
+}
+
+async function finishReplay(
+  ctx: E2eeContext,
+  device: Device,
+  channelId: string,
+  group: Group,
+  devices: ChannelDevices,
+) {
+  await ctx.store.saveDevice(device)
+  if ((await ctx.store.loadJoinedAt(channelId)) === null) await ctx.store.saveJoinedAt(channelId, Date.now())
+  await observeNewTree(ctx, channelId, group, devices)
 }
 
 type Outcome = 'joined' | 'done' | 'retry'

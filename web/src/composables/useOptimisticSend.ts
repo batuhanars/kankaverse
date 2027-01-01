@@ -2,7 +2,14 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useMessagesStore } from '@/stores/messages'
 import { useE2eeStore } from '@/stores/e2ee'
-import { DeviceRemovedError, GroupNotReadyError } from '@kankaverse/e2ee-client'
+import { useDmStore } from '@/stores/dm'
+import {
+  DeviceRemovedError,
+  GroupNotReadyError,
+  PeerNoDeviceError,
+  SendAbortedError,
+  type WaitInfo,
+} from '@kankaverse/e2ee-client'
 import type { MessageDto } from '@/types'
 
 /**
@@ -21,6 +28,8 @@ import type { MessageDto } from '@/types'
 // Aynı kanaldaki gönderimler sırayla sunucuya gider (art arda hızlı yazınca sıra bozulmasın).
 // Bir mesajın başarısızlığı sıradakini bloklamaz: her halka kendi hatasını yutar.
 const queues = new Map<string, Promise<void>>()
+// E9: nonce → iptal kolu ("Sil" bekleyen ya da sırasını bekleyen gönderimi durdurur).
+const aborts = new Map<string, AbortController>()
 
 function newNonce(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -36,9 +45,29 @@ export function useOptimisticSend() {
   const messagesStore = useMessagesStore()
   const e2eeStore = useE2eeStore()
 
+  const dmStore = useDmStore()
+
+  /** E9: 1-1'de sohbet başlığındaki ad; ad yoksa ve grupta genel cümle. */
+  function peerText(channelId: string): string {
+    const dm = dmStore.channels.find((c) => c.id === channelId)
+    if (dm?.type === 'GROUP_DM') return t('e2ee.wait.peerGroup')
+    const name = dm?.type === 'DM' ? dm.otherUser.username : null
+    return name ? t('e2ee.wait.peer', { name }) : t('e2ee.wait.peerUnknown')
+  }
+
+  function waitText(channelId: string, wait: WaitInfo | null): string | undefined {
+    if (!wait) return undefined
+    return wait.kind === 'preparing' ? t('e2ee.wait.preparing') : peerText(channelId)
+  }
+
   /** Sunucu/ağ hatasını kullanıcıya gösterilecek Türkçe metne çevirir. */
-  function errorText(e: unknown, onSlowMode?: (seconds: number | null) => void): string {
+  function errorText(
+    channelId: string,
+    e: unknown,
+    onSlowMode?: (seconds: number | null) => void,
+  ): string {
     // E1: yerel şifreleme hataları (ağ hatası değil): kullanıcıya doğru sebep, "tekrar dene" çalışır.
+    if (e instanceof PeerNoDeviceError) return peerText(channelId)
     if (e instanceof GroupNotReadyError) return t('e2ee.errors.notReady')
     if (e instanceof DeviceRemovedError) return t('e2ee.errors.deviceRemoved')
     const data = (
@@ -64,17 +93,28 @@ export function useOptimisticSend() {
     replyToId: string | undefined,
     onSlowMode?: (seconds: number | null) => void,
   ) {
+    const abort = new AbortController()
+    aborts.set(nonce, abort)
     const run = async () => {
       try {
+        if (abort.signal.aborted) return // sırası gelmeden silindi
         // E1: şifreli DM'de burada şifrelenir; çözülmüş (düz metinli) mesaj döner.
-        const data = await e2eeStore.send(channelId, text, replyToId, undefined, nonce)
+        const data = await e2eeStore.send(channelId, text, replyToId, undefined, nonce, {
+          signal: abort.signal,
+          onWait: (wait) =>
+            messagesStore.patchPending(channelId, nonce, { localWait: waitText(channelId, wait) }),
+        })
         // Eşleştirme store'da (appendMessage): WS yayını önce geldiyse id dedup'a takılır.
         messagesStore.appendMessage(data)
       } catch (e: unknown) {
+        if (e instanceof SendAbortedError) return // kullanıcı sildi ya da oturum kapandı: hata değil
         messagesStore.patchPending(channelId, nonce, {
           localStatus: 'failed',
-          localError: errorText(e, onSlowMode),
+          localWait: undefined,
+          localError: errorText(channelId, e, onSlowMode),
         })
+      } finally {
+        if (aborts.get(nonce) === abort) aborts.delete(nonce)
       }
     }
     const next = (queues.get(channelId) ?? Promise.resolve()).then(run)
@@ -134,7 +174,9 @@ export function useOptimisticSend() {
 
   /** Yalnız yerelden kaldırır (sunucuya hiçbir şey gitmez). */
   function discard(msg: MessageDto) {
-    if (msg.nonce) messagesStore.removePending(msg.channelId, msg.nonce)
+    if (!msg.nonce) return
+    aborts.get(msg.nonce)?.abort()
+    messagesStore.removePending(msg.channelId, msg.nonce)
   }
 
   return { sendText, retry, discard }

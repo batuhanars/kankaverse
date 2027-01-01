@@ -52,6 +52,14 @@ export class CallKeyUnavailableError extends Error {
   }
 }
 
+/** E9: bekleyen gönderim iptal edildi (kullanıcı sildi ya da motor kapandı). Kullanıcıya hata DEĞİL. */
+export class SendAbortedError extends Error {
+  constructor() {
+    super('Gönderim iptal edildi')
+    this.name = 'AbortError'
+  }
+}
+
 /** Yedek işlemi için BMK bu cihazda açık değil (önce `unlockBackup`/`setupBackup`). */
 export class BackupLockedError extends Error {
   constructor() {

@@ -337,7 +337,7 @@ export const useVoiceStore = defineStore('voice', () => {
       // şifreleme connect'ten ÖNCE açılır. Herhangi biri tutmazsa fırlar → catch → bağlanılmaz (geri düşme yok).
       if (data.e2ee) {
         callCryptoChannelId = channelId
-        callCrypto = await prepareCallCrypto(channelId, data.e2eeEpoch ?? 0)
+        callCrypto = await prepareCallCrypto(channelId, data.e2eeEpoch ?? 0, data.e2eeGeneration)
       }
 
       // Bit hızı: kanal ayarı publish varsayılanına uygulanır (audio-only maxBitrate, kbps→bps)

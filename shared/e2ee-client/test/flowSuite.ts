@@ -5,7 +5,7 @@ import type { CryptoProvider } from '@kankaverse/e2ee-core'
 import { E2eeEngine } from '../src/engine'
 import { LocalStore } from '../src/localStore'
 import { serialLock } from '../src/lock'
-import type { WarningKind } from '../src/ports'
+import type { EngineDeps, WarningKind } from '../src/ports'
 import { backupDeps } from './fakeBackup'
 import { FakeServer } from './fakeServer'
 import { MemoryVault } from './memoryVault'
@@ -44,7 +44,13 @@ type WarnFn = (channelId: string, kind: WarningKind | null) => void
 export const as = <T>(p: Profile, fn: (e: E2eeEngine) => Promise<T>): Promise<T> => fn(p.engine)
 
 /** Aynı cihazı (aynı depo, aynı oturum zinciri) yeniden başlatır: uygulamayı kapatıp açmak. */
-export const restart = (userId: string, family: string, vault: MemoryVault, warn: WarnFn = () => {}) =>
+export const restart = (
+  userId: string,
+  family: string,
+  vault: MemoryVault,
+  warn: WarnFn = () => {},
+  extra: Partial<EngineDeps> = {},
+) =>
   E2eeEngine.start(userId, {
     ...backupDeps(server),
     api: server.apiFor(userId, family),
@@ -52,13 +58,14 @@ export const restart = (userId: string, family: string, vault: MemoryVault, warn
     withLock: serialLock(),
     provider,
     onWarn: warn,
+    ...extra,
   })
 
-export async function login(userId: string): Promise<Profile> {
+export async function login(userId: string, extra: Partial<EngineDeps> = {}): Promise<Profile> {
   const vault = new MemoryVault()
   const family = `fam${++n}`
   const warnings: [string, WarningKind | null][] = []
-  const engine = (await restart(userId, family, vault, (c, k) => warnings.push([c, k])))!
+  const engine = (await restart(userId, family, vault, (c, k) => warnings.push([c, k]), extra))!
   return {
     userId,
     vault,

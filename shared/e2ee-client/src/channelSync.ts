@@ -3,11 +3,12 @@ import type { Group } from '@kankaverse/e2ee-core'
 import { catchUp, guardUntrusted, type ChannelView } from './commitSync'
 import { GroupNotReadyError, type E2eeContext } from './context'
 import { observeIdentities } from './deviceNotices'
-import { createChannelGroup } from './groupCreate'
+import { createChannelGroup, enoughMembersHaveDevice } from './groupCreate'
 import { MAX_ADD_PER_COMMIT, plan, reconcile } from './reconcile'
 import { devicesOf } from './registry'
 import type { E2eeChannelState } from './ports'
-import { dropStaleGroup } from './staleGroup'
+import { e2eeErrorTag } from './errors'
+import { isStaleGroup, settleLocalGroup } from './staleGroup'
 import { processWelcomes } from './welcomes'
 
 export interface ChannelInfo {
@@ -92,9 +93,10 @@ export async function syncGuarded(ctx: E2eeContext, channelId: string): Promise<
 
 /** Yerel grup + sunucu durumu. Bayat grup düşülür, sunucuda yeni grup varsa bekleyen Welcome ile katılınır. */
 async function loadCurrent(ctx: E2eeContext, channelId: string) {
-  if (!(await ctx.store.loadGroup(channelId))) return null
+  const known = (await ctx.store.loadGroup(channelId)) !== null
+  if (!known && (await ctx.store.recovery.listPending(channelId)).length === 0) return null
   const { data: state } = await ctx.api.channelState(channelId)
-  if (await dropStaleGroup(ctx, channelId, state)) {
+  if (await settleLocalGroup(ctx, channelId, state)) {
     if (!state.encrypted) return null
     await processWelcomes(ctx)
   }
@@ -123,20 +125,44 @@ export async function syncChannel(ctx: E2eeContext, channelId: string): Promise<
 export async function openChannel(ctx: E2eeContext, channelId: string): Promise<ChannelInfo> {
   const { data: state } = await ctx.api.channelState(channelId)
   const info = { encrypted: state.encrypted, createdAt: state.createdAt }
-  await dropStaleGroup(ctx, channelId, state) // geri alma sonrası bayat grup (§6.4)
+  await settleLocalGroup(ctx, channelId, state) // geri alma ya da yeniden kurma sonrası bayat grup (§6.4)
   if (!state.encrypted) return info
   const local = await ctx.store.loadGroup(channelId)
-  if (!local || !local.isActive) await processWelcomes(ctx) // pasif grup = yok (geri eklenmiş olabiliriz)
+  if (!local || !local.isActive) {
+    await processWelcomes(ctx) // pasif grup = yok (geri eklenmiş olabiliriz)
+    await nudgeMembers(ctx, channelId, state)
+  }
   return info
+}
+
+/**
+ * E9 §12: açılış yalnız dürter (katılma isteği), yeniden kurma gönderimde yapılır. Bekleme süresi burada
+ * başladığı için gönderimde kısalır. Hata açılışı düşürmez.
+ */
+async function nudgeMembers(ctx: E2eeContext, channelId: string, state: E2eeChannelState) {
+  if (!state.rebuild || !enoughMembersHaveDevice(state)) return
+  if ((await ctx.store.loadGroup(channelId))?.isActive) return
+  await ctx.api.joinRequest(channelId).catch((e) => ctx.log?.(`[e2ee] katılma isteği: ${e2eeErrorTag(e)}`))
+}
+
+/** E9: grupta değiliz ve yeniden kurma açık: çağıran (joinWait) bekler ya da yeniden kurar. */
+export interface OutsideGroup {
+  outside: E2eeChannelState
+  /** Yerelde çıkarılmış (pasif) grup duruyor. */
+  passive: boolean
 }
 
 /**
  * Gönderim için grup: şifreliyse yerel grup (yoksa Welcome bekle), şifreli değilse kur. `null` = DM
  * şifresiz kalacak (karşı taraf uygun değil); o durumda istemci düz gönderir.
  */
-export async function groupForSend(ctx: E2eeContext, channelId: string): Promise<Group | null> {
+export async function groupForSend(
+  ctx: E2eeContext,
+  channelId: string,
+  retried = false,
+): Promise<Group | OutsideGroup | null> {
   const { data: state } = await ctx.api.channelState(channelId)
-  await dropStaleGroup(ctx, channelId, state) // bayat grupla şifreleme yok (§6.4)
+  await settleLocalGroup(ctx, channelId, state) // bayat grupla şifreleme yok (§6.4)
   if (!state.encrypted) {
     const outcome = await createChannelGroup(ctx, channelId, state)
     if (outcome === 'ineligible') return null
@@ -148,8 +174,14 @@ export async function groupForSend(ctx: E2eeContext, channelId: string): Promise
     await processWelcomes(ctx)
     group = await ctx.store.loadGroup(channelId)
   }
+  if (state.rebuild && !group?.isActive) return { outside: state, passive: !!group }
   if (!group) throw new GroupNotReadyError()
   const ready = await closeGap(ctx, channelId, group, state)
+  if (!ready) {
+    // Eşitlerken grup yeniden kuruldu: bir kez baştan.
+    if (retried) throw new GroupNotReadyError()
+    return groupForSend(ctx, channelId, true)
+  }
   if (!ready.isActive) throw new DeviceRemovedError()
   return ready
 }
@@ -158,9 +190,14 @@ export async function groupForSend(ctx: E2eeContext, channelId: string): Promise
  * 🔴 R7: gönderim kapısı (E2 §3.2, E9). Gruptaki iptal edilmiş ya da eski üyeye ait yaprak varsa, şifrelemeden ÖNCE
  * çıkarma commit'i senkronlanır; yerel grup sunucunun gerisindeyse de eşitlenir (eski epoch'la şifrelenen mesajı
  * alıcı çözemeyebilir). Eşitleme okunmamış mesajı silecekse ya da yaprak hâlâ duruyorsa mesaj ŞİFRELENMEZ; sohbet
- * açılıp okununca gider. Gerek yoksa ağa ek çağrı yok.
+ * açılıp okununca gider. Gerek yoksa ağa ek çağrı yok. null = bu arada grup yeniden kuruldu.
  */
-async function closeGap(ctx: E2eeContext, channelId: string, group: Group, state: E2eeChannelState): Promise<Group> {
+async function closeGap(
+  ctx: E2eeContext,
+  channelId: string,
+  group: Group,
+  state: E2eeChannelState,
+): Promise<Group | null> {
   if (!group.isActive) return group
   const view = { devices: devicesOf(state) }
   const behind = state.epoch !== null && group.epoch < state.epoch
@@ -168,6 +205,7 @@ async function closeGap(ctx: E2eeContext, channelId: string, group: Group, state
   if ((await advanceGuarded(ctx, channelId, group, state)) === 'skipped') throw new GroupNotReadyError()
   if (group.isActive) {
     const { data: fresh } = await ctx.api.channelState(channelId)
+    if (isStaleGroup(group, fresh)) return null
     if (plan(group, { devices: devicesOf(fresh) }).remove.length > 0) throw new GroupNotReadyError()
   }
   return group

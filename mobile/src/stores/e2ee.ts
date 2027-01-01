@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { CallKeyUnavailableError } from '@kankaverse/e2ee-client';
-import type { ChannelInfo, E2eeEngine, EvidenceItem, SentCipher, WarningKind } from '@kankaverse/e2ee-client';
+import type { ChannelInfo, E2eeEngine, EvidenceItem, SendOptions, WarningKind } from '@kankaverse/e2ee-client';
 import { messagesApi, type MessageDto } from '@/api/messages';
 import { startMobileEngine } from '@/e2ee/startEngine';
 import { wipeMobileVaults } from '@/e2ee/sqliteRows';
@@ -135,11 +135,15 @@ export async function openE2eeChannel(channelId: string): Promise<void> {
  * E8 §4.1: arama anahtarı. Motor yoksa (E2EE kapalı/başlamadı) bu cihaz şifreli aramaya giremez: NOT_MEMBER.
  * Anahtar yalnız bellekte döner; hata çağırana gider (arama şifresiz bağlanmaz).
  */
-export async function callKeyFor(channelId: string, serverEpoch: number): Promise<{ key: Uint8Array; epoch: number }> {
+export async function callKeyFor(
+  channelId: string,
+  serverEpoch: number,
+  serverGeneration?: number | null,
+): Promise<{ key: Uint8Array; epoch: number; generation: number }> {
   await ready;
   const engine = get().engine;
   if (!engine) throw new CallKeyUnavailableError('NOT_MEMBER');
-  return engine.callKey(channelId, serverEpoch);
+  return engine.callKey(channelId, serverEpoch, serverGeneration);
 }
 
 /** E9: ekranda AÇIK sohbet için; sınır aşılırsa motor önce bu geçmişi çözer, sonra eşitler. */
@@ -298,12 +302,11 @@ export async function hydratePage(
   }
 }
 
-/** Gönderim öncesi: şifreli yük, ya da `null` (şifresiz DM / E2EE kapalı: çağıran düz gönderir). */
-async function prepareSend(channelId: string, text: string): Promise<SentCipher | null> {
+/** Şifrelenecek kanalsa motor, değilse null (bugünkü düz yol). */
+async function encryptorFor(channelId: string) {
   await ready;
   const engine = get().engine;
-  if (!engine || !(await isEncryptableDm(channelId))) return null;
-  return engine.encrypt(channelId, text);
+  return engine && (await isEncryptableDm(channelId)) ? engine : null;
 }
 
 /** Sunucu şifreli mesajı kabul etti: düz metni yerele yaz, ekran için çözülmüş halini döndür. */
@@ -325,11 +328,17 @@ export async function sendMessage(
   replyToId?: string,
   attachmentIds?: string[],
   nonce?: string,
+  opts?: SendOptions,
 ): Promise<MessageDto> {
-  const cipher = await prepareSend(channelId, text);
-  const data = cipher
-    ? await messagesApi.sendEncrypted(channelId, cipher, replyToId, nonce, attachmentIds)
-    : await messagesApi.send(channelId, text, replyToId, attachmentIds, nonce);
+  const encryptor = await encryptorFor(channelId);
+  // E9: sunucu "eski grup" derse yeni grupla yeniden şifrelenir (aynı nonce).
+  const sealed = await encryptor?.sendSealed(
+    channelId,
+    text,
+    (cipher) => messagesApi.sendEncrypted(channelId, cipher, replyToId, nonce, attachmentIds),
+    opts,
+  );
+  const data = sealed ?? (await messagesApi.send(channelId, text, replyToId, attachmentIds, nonce));
   return (await afterSend(data)) ?? data;
 }
 
@@ -340,9 +349,11 @@ export async function editEncryptedMessage(
   text: string,
 ): Promise<MessageDto | null> {
   await ready;
-  const cipher = await get().engine?.encrypt(channelId, text);
-  if (!cipher) throw new Error('Şifreli düzenleme için grup yok');
-  return afterSend(await messagesApi.editEncrypted(channelId, messageId, cipher));
+  const sealed = await get().engine?.sendSealed(channelId, text, (cipher) =>
+    messagesApi.editEncrypted(channelId, messageId, cipher),
+  );
+  if (!sealed) throw new Error('Şifreli düzenleme için grup yok');
+  return afterSend(sealed);
 }
 
 /**
