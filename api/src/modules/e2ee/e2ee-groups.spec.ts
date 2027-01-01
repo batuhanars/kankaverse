@@ -6,14 +6,21 @@ const USER = { id: 'u1', username: 'a', sessionId: 's', tokenFamily: 'fam-1' } a
 const GID = toB64(new Uint8Array(32).fill(1));
 const BLOB = toB64(new Uint8Array([9, 9]));
 
-function setup(flag = { identity: false }) {
+const GROUP = { channelId: 'ch', groupId: new Uint8Array(32).fill(1), epoch: 3, generation: 1 };
+
+function setup(options = { identity: false }) {
+  const flag = { rebuildAllowedFor: jest.fn().mockReturnValue(false), ...options };
   const tx = {
     e2eeGroup: { create: jest.fn(), updateMany: jest.fn() },
     e2eeHandshake: { create: jest.fn() },
     e2eeWelcome: { createMany: jest.fn() },
+    e2eeJoinRequest: { deleteMany: jest.fn() },
   };
   const prisma = {
-    e2eeGroup: { findUnique: jest.fn(), count: jest.fn().mockResolvedValue(0) },
+    e2eeGroup: {
+      findUnique: jest.fn().mockResolvedValue(GROUP),
+      count: jest.fn().mockResolvedValue(0),
+    },
     e2eeDevice: { findMany: jest.fn() },
     e2eeIdentity: { findMany: jest.fn().mockResolvedValue([]) },
     e2eeHandshake: { findMany: jest.fn() },
@@ -35,7 +42,7 @@ function setup(flag = { identity: false }) {
     notify as never,
     flag as never,
   );
-  return { prisma, tx, channels, devices, notify, svc };
+  return { prisma, tx, channels, devices, notify, flag, svc };
 }
 
 describe('E2eeGroupsService.createGroup (§2.4)', () => {
@@ -135,10 +142,11 @@ describe('E2eeGroupsService.postCommit — epoch kapısı (R7)', () => {
     tx.e2eeGroup.updateMany.mockResolvedValue({ count: 1 });
     await expect(svc.postCommit(USER, 'ch', body)).resolves.toEqual({ epoch: 4 });
     expect(tx.e2eeGroup.updateMany).toHaveBeenCalledWith({
-      where: { channelId: 'ch', epoch: 3 },
+      where: { channelId: 'ch', groupId: GROUP.groupId, epoch: 3 },
       data: { epoch: { increment: 1 } },
     });
     expect(tx.e2eeHandshake.create.mock.calls[0][0].data).toMatchObject({
+      generation: 1,
       epoch: 3,
       senderDeviceId: 'dev-1',
     });
@@ -149,7 +157,7 @@ describe('E2eeGroupsService.postCommit — epoch kapısı (R7)', () => {
     const { prisma, tx, notify, svc } = setup();
     prisma.e2eeDevice.findMany.mockResolvedValue([]);
     tx.e2eeGroup.updateMany.mockResolvedValue({ count: 0 });
-    prisma.e2eeGroup.findUnique.mockResolvedValue({ epoch: 5 });
+    prisma.e2eeGroup.findUnique.mockResolvedValue({ ...GROUP, epoch: 5 });
     await expect(svc.postCommit(USER, 'ch', body)).rejects.toMatchObject({
       status: 409,
       response: { error: 'E2EE_EPOCH_CONFLICT', currentEpoch: 5 },
@@ -266,6 +274,7 @@ describe('E2eeGroupsService okuma uçları', () => {
     prisma.e2eeHandshake.findMany.mockResolvedValue([
       {
         epoch: 2,
+        generation: 1,
         commit: new Uint8Array([1]),
         senderDeviceId: 'd1',
         createdAt: new Date('2026-11-13T10:00:00.000Z'),
@@ -273,13 +282,14 @@ describe('E2eeGroupsService okuma uçları', () => {
     ]);
     const res = await svc.listCommits('u1', 'ch', 2);
     expect(prisma.e2eeHandshake.findMany).toHaveBeenCalledWith({
-      where: { channelId: 'ch', epoch: { gte: 2 } },
+      where: { channelId: 'ch', generation: 1, epoch: { gte: 2 } },
       orderBy: { epoch: 'asc' },
       take: 100,
     });
     expect(res).toEqual([
       {
         epoch: 2,
+        generation: 1,
         commit: toB64(new Uint8Array([1])),
         senderDeviceId: 'd1',
         createdAt: '2026-11-13T10:00:00.000Z',
@@ -310,6 +320,7 @@ describe('E2eeGroupsService okuma uçları', () => {
       id,
       channelId,
       epoch: 1,
+      generation: 1,
       welcome: new Uint8Array([7]),
     });
     prisma.e2eeWelcome.findMany.mockResolvedValue([
@@ -327,7 +338,13 @@ describe('E2eeGroupsService okuma uçları', () => {
       select: { id: true },
     });
     expect(res).toEqual([
-      { id: 'w2', channelId: 'ch-live', epoch: 1, welcome: toB64(new Uint8Array([7])) },
+      {
+        id: 'w2',
+        channelId: 'ch-live',
+        epoch: 1,
+        generation: 1,
+        welcome: toB64(new Uint8Array([7])),
+      },
     ]);
   });
 
@@ -336,5 +353,69 @@ describe('E2eeGroupsService okuma uçları', () => {
     prisma.e2eeWelcome.findMany.mockResolvedValue([]);
     await expect(svc.listWelcomes(USER)).resolves.toEqual([]);
     expect(prisma.channel.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('E2eeGroupsService nesil (E9 Rev.2)', () => {
+  const NEW_ID = new Uint8Array(32).fill(2);
+  const commitOf = (id: Uint8Array) => toB64(new Uint8Array([0, 1, 0, 2, 32, ...id, 0]));
+  const rebuilt = { ...GROUP, groupId: NEW_ID, epoch: 3, generation: 2 };
+
+  it('nesil 2: güncel grubun commit i kabul; handshake ve welcome nesil 2; hedefin isteği silinir', async () => {
+    const { prisma, tx, svc } = setup();
+    prisma.e2eeGroup.findUnique.mockResolvedValue(rebuilt);
+    prisma.e2eeDevice.findMany.mockResolvedValue([{ id: 'dev-2', userId: 'u2' }]);
+    tx.e2eeGroup.updateMany.mockResolvedValue({ count: 1 });
+    await svc.postCommit(USER, 'ch', {
+      epoch: 3,
+      commit: commitOf(NEW_ID),
+      welcomes: [{ deviceId: 'dev-2', welcome: BLOB }],
+    });
+    expect(tx.e2eeHandshake.create.mock.calls[0][0].data).toMatchObject({ generation: 2 });
+    expect(tx.e2eeWelcome.createMany.mock.calls[0][0].data[0]).toMatchObject({ generation: 2 });
+    expect(tx.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
+      where: { channelId: 'ch', deviceId: { in: ['dev-2'] } },
+    });
+  });
+
+  it.each([
+    ['eski grubun commit i', commitOf(GROUP.groupId)],
+    ['başlığı okunamayan commit', BLOB],
+  ])('nesil 2: %s aynı epoch ile bile 409; transaction yok', async (_name, commit) => {
+    const { prisma, svc } = setup();
+    prisma.e2eeGroup.findUnique.mockResolvedValue(rebuilt);
+    prisma.e2eeDevice.findMany.mockResolvedValue([]);
+    await expect(svc.postCommit(USER, 'ch', { epoch: 3, commit })).rejects.toMatchObject({
+      status: 409,
+      response: { error: 'E2EE_EPOCH_CONFLICT', currentEpoch: 3 },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('listCommits: nesil verilirse o nesil, verilmezse güncel', async () => {
+    const { prisma, svc } = setup();
+    prisma.e2eeGroup.findUnique.mockResolvedValue(rebuilt);
+    prisma.e2eeHandshake.findMany.mockResolvedValue([]);
+    await svc.listCommits('u1', 'ch', 0);
+    await svc.listCommits('u1', 'ch', 0, 1);
+    const generations = prisma.e2eeHandshake.findMany.mock.calls.map((c) => c[0].where.generation);
+    expect(generations).toEqual([2, 1]);
+  });
+
+  it('getState: generation ve rebuild; grup yoksa null/false', async () => {
+    const { prisma, flag, svc } = setup();
+    flag.rebuildAllowedFor.mockReturnValue(true);
+    prisma.e2eeDevice.findMany.mockResolvedValue([]);
+    prisma.e2eeGroup.findUnique.mockResolvedValue({ ...rebuilt, createdAt: new Date() });
+    await expect(svc.getState('u1', 'ch')).resolves.toMatchObject({
+      generation: 2,
+      rebuild: true,
+    });
+    expect(flag.rebuildAllowedFor).toHaveBeenCalledWith(['u1', 'u2']);
+    prisma.e2eeGroup.findUnique.mockResolvedValue(null);
+    await expect(svc.getState('u1', 'ch')).resolves.toMatchObject({
+      generation: null,
+      rebuild: false,
+    });
   });
 });

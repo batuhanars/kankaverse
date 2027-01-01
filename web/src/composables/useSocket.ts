@@ -266,7 +266,7 @@ export function useSocket() {
       }
     })
 
-    bindE2eeSocket(socket) // E1: e2ee:welcome / e2ee:commit / e2ee:devices-changed
+    bindE2eeSocket(socket, () => activeChannelId) // E1: e2ee:welcome / e2ee:commit / e2ee:devices-changed
 
     socket.on('message.created', (message: MessageDto) => {
       // E1: şifreli mesaj önce çözülür (sıra korunur: motor işleri art arda yürütür), şifresiz anında.

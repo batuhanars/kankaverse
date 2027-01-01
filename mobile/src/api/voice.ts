@@ -13,6 +13,7 @@ export interface VoiceTokenDto {
   canPublishScreen?: boolean;
   e2ee?: boolean; // E8 — arama uçtan uca şifreli (eski sunucu göndermez = şifresiz)
   e2eeEpoch?: number | null; // E8 — sunucunun kabul ettiği MLS epoch'u
+  e2eeGeneration?: number | null; // E9 — grubun nesli; epoch yalnız aynı nesilde karşılaştırılır
 }
 
 export interface VoiceParticipantDto {

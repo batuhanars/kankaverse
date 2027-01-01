@@ -19,3 +19,14 @@ export interface E2eeContext {
 
 /** Şifreli yük henüz gönderilemez (Welcome gelmedi, anahtar yok): kullanıcıya "tekrar dene". */
 export class GroupNotReadyError extends Error {}
+
+/** E9: sohbet yeniden kurulamıyor çünkü karşı tarafta etkin cihaz yok; onlar uygulamayı açınca gönderilebilir. */
+export class PeerNoDeviceError extends GroupNotReadyError {
+  readonly userIds: string[]
+
+  constructor(userIds: string[]) {
+    super('Karşı tarafın etkin cihazı yok')
+    this.name = 'PeerNoDeviceError'
+    this.userIds = userIds
+  }
+}

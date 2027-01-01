@@ -53,8 +53,14 @@ export const mobileE2eeApi: E2eeApi = {
     http.post<{ epoch: number }>(`/e2ee/channels/${channelId}/group`, { groupId, commit, welcomes }),
   postCommit: (channelId, epoch, commit, welcomes) =>
     http.post<{ epoch: number }>(`/e2ee/channels/${channelId}/commits`, { epoch, commit, welcomes }),
-  commits: (channelId, since) =>
-    http.get<E2eeCommitRow[]>(`/e2ee/channels/${channelId}/commits`, { params: { since } }),
+  // E9: `generation` verilmezse axios parametreyi hiç göndermez (güncel nesil).
+  commits: (channelId, since, generation) =>
+    http.get<E2eeCommitRow[]>(`/e2ee/channels/${channelId}/commits`, { params: { since, generation } }),
+  joinRequest: (channelId) =>
+    http.post<{ generation: number; waitMs: number }>(`/e2ee/channels/${channelId}/join-request`),
+  rebuildGroup: (channelId, body) =>
+    http.post<{ epoch: number; generation: number }>(`/e2ee/channels/${channelId}/rebuild`, body),
+  needsSync: () => http.get<{ channelIds: string[] }>('/e2ee/channels/needs-sync'),
   welcomes: () => http.get<E2eeWelcomeRow[]>('/e2ee/welcomes'),
   ackWelcome: (id) => http.post<null>(`/e2ee/welcomes/${id}/ack`),
   // E5a Rev.2 §4.7: yerel mesajlar sunucuda hâlâ var mı (silinmiş geçmişte dönmez).

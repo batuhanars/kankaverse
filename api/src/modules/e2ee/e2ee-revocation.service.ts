@@ -19,13 +19,14 @@ export interface RevokeScope {
 
 type DeviceWhere = Prisma.E2eeDeviceWhereInput;
 
-/** Cihaz iptali kuralı tek yerde: KeyPackage'lar silinir, cihaz `revokedAt` alır. Sıra önemli (önce paketler). */
+/** Cihaz iptali kuralı tek yerde: KeyPackage'lar ve katılma istekleri silinir, cihaz `revokedAt` alır. Sıra önemli (önce paketler). */
 export function deviceRevokeOps(
   db: Prisma.TransactionClient,
   where: DeviceWhere,
 ): Prisma.PrismaPromise<unknown>[] {
   return [
     db.e2eeKeyPackage.deleteMany({ where: { device: where } }),
+    db.e2eeJoinRequest.deleteMany({ where: { device: where } }),
     db.e2eeDevice.updateMany({
       where: { ...where, revokedAt: null },
       data: { revokedAt: new Date() },

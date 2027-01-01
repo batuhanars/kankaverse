@@ -6,14 +6,8 @@ import { useDmStore } from '@/stores/dm'
 import { useE2eeBackupStore } from '@/stores/e2eeBackup'
 import { useE2eeNoticesStore } from '@/stores/e2eeNotices'
 import { useE2eeTransferStore } from '@/stores/e2eeTransfer'
-import { CallKeyUnavailableError, e2eeErrorTag } from '@kankaverse/e2ee-client'
-import type {
-  ChannelInfo,
-  E2eeEngine,
-  EvidenceItem,
-  SentCipher,
-  WarningKind,
-} from '@kankaverse/e2ee-client'
+import { CallKeyUnavailableError, e2eeErrorTag, type SendOptions } from '@kankaverse/e2ee-client'
+import type { ChannelInfo, E2eeEngine, EvidenceItem, WarningKind } from '@kankaverse/e2ee-client'
 import { startWebEngine } from '@/lib/e2ee/adapter'
 import { announceDeviceLimit, isDeviceLimit } from '@/lib/e2ee/deviceNotices'
 import { destroyAllVaults } from '@/lib/e2ee/vault'
@@ -55,6 +49,7 @@ export const useE2eeStore = defineStore('e2ee', () => {
       try {
         engine.value = await startWebEngine(userId, e2eeApi, setWarning)
         await engine.value?.onWelcome()
+        void syncPending() // E9 §3: kaçan cihaz haberleri; açılışı bekletmez
         // E5a §4.3: yedek bayrağı açıksa zamanlayıcı başlar (bayrak yoksa `start` hiçbir şey yapmaz).
         if (engine.value) void useE2eeBackupStore().start(engine.value)
         // E5b: uygulama kapalıyken açılan aktarım isteği (soket olayı kaçtı) açılışta sorulur.
@@ -134,14 +129,31 @@ export const useE2eeStore = defineStore('e2ee', () => {
     }
   }
 
-  /** Mesajlar çözüldükten sonra: eksik commit'leri işle, üyelik farkını kapat (yerel grup yoksa no-op). */
-  async function syncChannel(channelId: string): Promise<void> {
+  /**
+   * OKUMA SONRASI eşitleme: YALNIZ geçmiş yüklenip çözüldükten sonra çağrılır (sınırsız; yerel grup yoksa no-op).
+   * Soket olayları bunu KULLANMAZ: onlar motorun sınırlı `onGroupChanged` yoluna gider (E9).
+   */
+  async function syncReadChannel(channelId: string): Promise<void> {
     await ready
     if (!engine.value || !isEncryptableDm(channelId)) return
     await engine.value
-      .onGroupChanged(channelId)
+      .syncReadChannel(channelId)
       .catch((e) => console.error('[e2ee] senkron', e2eeErrorTag(e)))
     await useE2eeNoticesStore().load(channelId) // commit "yeni cihaz eklendi" satırı üretmiş olabilir (E2 §3.3)
+  }
+
+  /** E9: ekranda AÇIK sohbet için; sınır aşılırsa motor önce bu geçmişi çözer, sonra eşitler. */
+  const historyLoader = (channelId: string) => ({
+    latest: async () => (await messagesApi.list(channelId)).data,
+    older: async (before: string) => (await messagesApi.list(channelId, before)).data,
+  })
+
+  /** E9 §3: sohbet açılmadan üyelik eşitle (açılış ve soket yeniden bağlanınca). Motor hata fırlatmaz. */
+  async function syncPending(): Promise<void> {
+    await ready
+    const synced = (await engine.value?.syncPending()) ?? []
+    const notices = useE2eeNoticesStore()
+    await Promise.all(synced.map((id) => notices.load(id)))
   }
 
   /** Şifreli mesaj çözülemiyorsa (motor yok/hata) ekranda "çözülemedi" durumu çıksın, boş balon değil. */
@@ -255,16 +267,15 @@ export const useE2eeStore = defineStore('e2ee', () => {
       data,
       async (before) => (await messagesApi.list(channelId, before)).data,
     )
-    void syncChannel(channelId)
+    void syncReadChannel(channelId)
     if (out.some((m) => m.e2eeStatus === 'ok')) plainTick.value++
     return out // E5b Parça C: çağıran son mesajın cihaz öncesi olup olmadığını görür
   }
 
-  /** Gönderim öncesi: şifreli yük, ya da `null` (şifresiz DM / E2EE kapalı: çağıran düz gönderir). */
-  async function prepareSend(channelId: string, text: string): Promise<SentCipher | null> {
+  /** Şifrelenecek kanalsa motor, değilse null (bugünkü düz yol). */
+  async function encryptorFor(channelId: string) {
     await ready
-    if (!engine.value || !isEncryptableDm(channelId)) return null
-    return engine.value.encrypt(channelId, text)
+    return engine.value && isEncryptableDm(channelId) ? engine.value : null
   }
 
   /** Sunucu şifreli mesajı kabul etti: düz metni yerele yaz, ekran için çözülmüş hali döndür. */
@@ -286,10 +297,18 @@ export const useE2eeStore = defineStore('e2ee', () => {
     replyToId?: string,
     attachmentIds?: string[],
     nonce?: string,
+    opts?: SendOptions,
   ): Promise<MessageDto> {
-    const cipher = await prepareSend(channelId, text)
-    const { data } = cipher
-      ? await messagesApi.sendEncrypted(channelId, cipher, replyToId, nonce, attachmentIds)
+    const encryptor = await encryptorFor(channelId)
+    // E9: sunucu "eski grup" derse yeni grupla yeniden şifrelenir (aynı nonce).
+    const sealed = await encryptor?.sendSealed(
+      channelId,
+      text,
+      (cipher) => messagesApi.sendEncrypted(channelId, cipher, replyToId, nonce, attachmentIds),
+      opts,
+    )
+    const { data } = sealed
+      ? sealed
       : await messagesApi.send(channelId, text, replyToId, attachmentIds, nonce)
     return (await afterSend(data)) ?? data
   }
@@ -301,10 +320,11 @@ export const useE2eeStore = defineStore('e2ee', () => {
     text: string,
   ): Promise<MessageDto | null> {
     await ready
-    const cipher = await engine.value?.encrypt(channelId, text)
-    if (!cipher) throw new Error('Şifreli düzenleme için grup yok')
-    const { data } = await messagesApi.editEncrypted(channelId, messageId, cipher)
-    return afterSend(data)
+    const sealed = await engine.value?.sendSealed(channelId, text, (cipher) =>
+      messagesApi.editEncrypted(channelId, messageId, cipher),
+    )
+    if (!sealed) throw new Error('Şifreli düzenleme için grup yok')
+    return afterSend(sealed.data)
   }
 
   /**
@@ -340,10 +360,11 @@ export const useE2eeStore = defineStore('e2ee', () => {
   async function callKey(
     channelId: string,
     serverEpoch: number,
-  ): Promise<{ key: Uint8Array; epoch: number }> {
+    serverGeneration?: number | null,
+  ): Promise<{ key: Uint8Array; epoch: number; generation: number }> {
     await ready
     if (!engine.value) throw new CallKeyUnavailableError('NOT_MEMBER')
-    return engine.value.callKey(channelId, serverEpoch)
+    return engine.value.callKey(channelId, serverEpoch, serverGeneration)
   }
 
   return {
@@ -355,7 +376,9 @@ export const useE2eeStore = defineStore('e2ee', () => {
     wipe,
     release,
     openChannel,
-    syncChannel,
+    syncReadChannel,
+    historyLoader,
+    syncPending,
     plainTick,
     plainText,
     hasRecord,

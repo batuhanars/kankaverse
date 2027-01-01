@@ -193,6 +193,9 @@ export default () => {
     // "yeni cihaz eklendi" davranışına döner. Dolu liste = yalnız bu kullanıcılar kimlik kurar/imza atar (ilk aşama).
     e2eeIdentity: process.env.E2EE_IDENTITY === 'true',
     e2eeIdentityUserIds: idList(process.env.E2EE_IDENTITY_USER_IDS),
+    // E9: ölü şifreli grubu yeniden kurma. Liste doluysa kanalın TÜM üyeleri listede olmalı.
+    e2eeRebuild: process.env.E2EE_REBUILD === 'true',
+    e2eeRebuildUserIds: idList(process.env.E2EE_REBUILD_USER_IDS),
     e2eeUserIds: idList(process.env.E2EE_USER_IDS),
     // E3 — şifreli DM push'una şifreli yük (telefonda çözülüp bildirimde gösterilir). Varsayılan KAPALI.
     // Kapalıyken push bugünkü genel metinle gider; sorun olursa tek env ile geri dönülür.

@@ -113,11 +113,15 @@ describe('E4 frankingTag (§3.2)', () => {
   it('düzenleme: şifresiz mesajda frankingTag → 422; şifreli mesajda yeni tag plana girer', async () => {
     const { svc } = setup();
     await expect(
-      svc.planEdit(CALLER, { encrypted: false }, { content: 'x', frankingTag: TAG }),
+      svc.planEdit(
+        CALLER,
+        { encrypted: false, channelId: 'ch' },
+        { content: 'x', frankingTag: TAG },
+      ),
     ).rejects.toMatchObject({ status: 422 });
     const plan = await svc.planEdit(
       CALLER,
-      { encrypted: true },
+      { encrypted: true, channelId: 'ch' },
       { ciphertext: CT, frankingTag: TAG },
     );
     expect((plan as { frankingTag: Uint8Array }).frankingTag).toHaveLength(32);
@@ -127,23 +131,25 @@ describe('E4 frankingTag (§3.2)', () => {
 describe('E2eeMessageService.planEdit', () => {
   it('şifresiz mesaj + düz içerik → şifresiz plan; ciphertext → 422', async () => {
     const { svc } = setup();
-    await expect(svc.planEdit(CALLER, { encrypted: false }, { content: 'x' })).resolves.toEqual({
+    await expect(
+      svc.planEdit(CALLER, { encrypted: false, channelId: 'ch' }, { content: 'x' }),
+    ).resolves.toEqual({
       encrypted: false,
     });
     await expect(
-      svc.planEdit(CALLER, { encrypted: false }, { ciphertext: CT }),
+      svc.planEdit(CALLER, { encrypted: false, channelId: 'ch' }, { ciphertext: CT }),
     ).rejects.toMatchObject({ status: 422 });
   });
 
   it('şifreli mesaj + content → 409; ciphertext ile → plan', async () => {
     const { svc } = setup();
-    await expect(svc.planEdit(CALLER, { encrypted: true }, { content: 'x' })).rejects.toMatchObject(
-      {
-        status: 409,
-      },
-    );
     await expect(
-      svc.planEdit(CALLER, { encrypted: true }, { ciphertext: CT }),
+      svc.planEdit(CALLER, { encrypted: true, channelId: 'ch' }, { content: 'x' }),
+    ).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      svc.planEdit(CALLER, { encrypted: true, channelId: 'ch' }, { ciphertext: CT }),
     ).resolves.toMatchObject({ encrypted: true, senderDeviceId: 'dev-1' });
   });
 });
@@ -161,7 +167,11 @@ describe('E2 Rev.2 mentionUserIds', () => {
       });
     }
     await expect(
-      svc.planEdit(CALLER, { encrypted: false }, { content: 'x', mentionUserIds: ['u2'] }),
+      svc.planEdit(
+        CALLER,
+        { encrypted: false, channelId: 'ch' },
+        { content: 'x', mentionUserIds: ['u2'] },
+      ),
     ).rejects.toMatchObject({ status: 422, response: { error: 'E2EE_NOT_ENCRYPTED' } });
   });
 
@@ -172,7 +182,11 @@ describe('E2 Rev.2 mentionUserIds', () => {
       svc.planSend(CALLER, 'ch', { ciphertext: CT, mentionUserIds: ['u2'] }),
     ).resolves.toMatchObject({ encrypted: true });
     await expect(
-      svc.planEdit(CALLER, { encrypted: true }, { ciphertext: CT, mentionUserIds: ['u2'] }),
+      svc.planEdit(
+        CALLER,
+        { encrypted: true, channelId: 'ch' },
+        { ciphertext: CT, mentionUserIds: ['u2'] },
+      ),
     ).resolves.toMatchObject({ encrypted: true });
   });
 });
@@ -186,5 +200,60 @@ describe('E2 Rev.2 mentionUserIds DTO sınırı', () => {
     expect(await errorsFor(ids(20))).toHaveLength(0);
     expect(await errorsFor(ids(21))).not.toHaveLength(0);
     expect(await errorsFor(['<@x>'])).not.toHaveLength(0);
+  });
+});
+
+// E9 Rev.2: yeniden kurulan grupta eski gruba şifrelenmiş ileti kabul edilmez.
+describe('E2eeMessageService nesil kapısı (E9)', () => {
+  const CURRENT = new Uint8Array(32).fill(2);
+  const of = (groupId: Uint8Array) => toB64(new Uint8Array([0, 1, 0, 2, 32, ...groupId, 0]));
+  const stale = { status: 409, response: { error: 'E2EE_GROUP_STALE' } };
+  const message = { encrypted: true, channelId: 'ch' };
+
+  function ready(generation: number) {
+    const ctx = setup();
+    ctx.prisma.e2eeGroup.findUnique.mockResolvedValue({
+      channelId: 'ch',
+      groupId: CURRENT,
+      generation,
+    });
+    return ctx;
+  }
+
+  it('nesil 1: başlığa bakılmaz (bugünkü davranış)', async () => {
+    const { svc } = ready(1);
+    await expect(svc.planSend(CALLER, 'ch', { ciphertext: CT })).resolves.toMatchObject({
+      encrypted: true,
+    });
+    await expect(svc.planEdit(CALLER, message, { ciphertext: CT })).resolves.toMatchObject({
+      encrypted: true,
+    });
+  });
+
+  it('nesil 2: güncel grubun iletisi geçer', async () => {
+    const { svc } = ready(2);
+    await expect(svc.planSend(CALLER, 'ch', { ciphertext: of(CURRENT) })).resolves.toMatchObject({
+      encrypted: true,
+    });
+    await expect(svc.planEdit(CALLER, message, { ciphertext: of(CURRENT) })).resolves.toMatchObject(
+      { encrypted: true },
+    );
+  });
+
+  it.each([
+    ['eski grup', of(new Uint8Array(32).fill(1))],
+    ['okunamayan başlık', CT],
+  ])('nesil 2: %s → 409 E2EE_GROUP_STALE (gönderim ve düzenleme)', async (_name, ciphertext) => {
+    const { svc } = ready(2);
+    await expect(svc.planSend(CALLER, 'ch', { ciphertext })).rejects.toMatchObject(stale);
+    await expect(svc.planEdit(CALLER, message, { ciphertext })).rejects.toMatchObject(stale);
+  });
+
+  it('nesil 2: düz mesaj yine 409 E2EE_REQUIRED', async () => {
+    const { svc } = ready(2);
+    await expect(svc.planSend(CALLER, 'ch', { content: 'düz' })).rejects.toMatchObject({
+      status: 409,
+      response: { error: 'E2EE_REQUIRED' },
+    });
   });
 });

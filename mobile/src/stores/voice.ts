@@ -697,7 +697,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       // şifreleme connect'ten ÖNCE açılır. Herhangi biri tutmazsa fırlar → catch → bağlanılmaz (geri düşme yok).
       if (data.e2ee) {
         callCryptoChannelId = channelId;
-        callCrypto = await prepareCallCrypto(channelId, data.e2eeEpoch ?? 0);
+        callCrypto = await prepareCallCrypto(channelId, data.e2eeEpoch ?? 0, data.e2eeGeneration);
       }
       room = new Room({
         publishDefaults: { audioPreset: { maxBitrate: (data.bitrate ?? 64) * 1000 } },

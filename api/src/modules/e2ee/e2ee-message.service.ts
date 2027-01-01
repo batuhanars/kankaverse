@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RequestUser } from '../../common/types/request-user';
 import { E2eeDevicesService } from './e2ee-devices.service';
-import { E2EE_ERRORS, fromB64 } from './e2ee.util';
+import { mlsGroupIdOf } from './e2ee-mls-header.util';
+import { bytesEqual, E2EE_ERRORS, fromB64 } from './e2ee.util';
 
 export type E2eeSendPlan =
   | { encrypted: false }
@@ -43,31 +44,51 @@ export class E2eeMessageService {
     channelId: string,
     dto: Payload,
   ): Promise<E2eeSendPlan> {
-    const group = await this.prisma.e2eeGroup.findUnique({
-      where: { channelId },
-      select: { channelId: true },
-    });
+    const group = await this.findGroup(channelId);
     if (!group) {
       if (hasE2eeOnlyField(dto)) throw E2EE_ERRORS.notEncrypted();
       return { encrypted: false };
     }
-    return this.encryptedPlan(caller, dto);
+    return this.currentGroupPlan(await this.encryptedPlan(caller, dto), group);
   }
 
   /** PATCH kuralları: şifreli mesajda `ciphertext`, şifresizde `content`. */
   async planEdit(
     caller: CallerRef | undefined,
-    message: { encrypted: boolean },
+    message: { encrypted: boolean; channelId: string },
     dto: Payload,
   ): Promise<E2eeSendPlan> {
     if (!message.encrypted) {
       if (hasE2eeOnlyField(dto)) throw E2EE_ERRORS.notEncrypted();
       return { encrypted: false };
     }
-    return this.encryptedPlan(caller, dto);
+    const plan = await this.encryptedPlan(caller, dto);
+    return this.currentGroupPlan(plan, await this.findGroup(message.channelId));
   }
 
-  private async encryptedPlan(caller: CallerRef | undefined, dto: Payload): Promise<E2eeSendPlan> {
+  private findGroup(channelId: string) {
+    return this.prisma.e2eeGroup.findUnique({
+      where: { channelId },
+      select: { groupId: true, generation: true },
+    });
+  }
+
+  /** E9 Rev.2: grup yeniden kurulduysa eski gruba şifrelenmiş ileti kabul edilmez (kimse çözemez). */
+  private currentGroupPlan(
+    plan: Extract<E2eeSendPlan, { encrypted: true }>,
+    group: { groupId: Uint8Array; generation: number } | null,
+  ) {
+    if (group && group.generation > 1) {
+      const sent = mlsGroupIdOf(plan.ciphertext);
+      if (!sent || !bytesEqual(sent, group.groupId)) throw E2EE_ERRORS.groupStale();
+    }
+    return plan;
+  }
+
+  private async encryptedPlan(
+    caller: CallerRef | undefined,
+    dto: Payload,
+  ): Promise<Extract<E2eeSendPlan, { encrypted: true }>> {
     if (dto.content !== undefined || dto.ciphertext === undefined) throw E2EE_ERRORS.required();
     if (!caller) throw E2EE_ERRORS.deviceRequired();
     const device = await this.devices.requireActiveDevice(caller);

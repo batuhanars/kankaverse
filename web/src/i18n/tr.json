@@ -1557,6 +1557,12 @@
     "tip": "TÜYO: Ortamlar için ortam adını, DM için {'@'} ile başlayın."
   },
   "e2ee": {
+    "wait": {
+      "preparing": "Sohbetin şifresi hazırlanıyor…",
+      "peer": "Mesajın, {name} Kankaverse'i açınca gönderilebilecek.",
+      "peerUnknown": "Mesajın, karşı taraf Kankaverse'i açınca gönderilebilecek.",
+      "peerGroup": "Mesajın, gruptan biri Kankaverse'i açınca gönderilebilecek."
+    },
     "lockTitle": "Uçtan uca şifreli",
     "divider": "Bu noktadan sonra mesajlar uçtan uca şifreli",
     "intro": {
@@ -1615,7 +1621,7 @@
       "device-broken": "Bu cihazın şifreleme anahtarı oturumunla uyuşmuyor. Çıkış yapıp tekrar giriş yap."
     },
     "errors": {
-      "notReady": "Sohbet şifreleniyor, birkaç saniye sonra tekrar dene.",
+      "notReady": "Sohbetin şifresi henüz hazır değil. Biraz sonra tekrar dene.",
       "deviceRemoved": "Bu cihaz bu sohbetten çıkarıldı."
     },
     "devices": {

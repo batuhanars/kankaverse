@@ -51,6 +51,35 @@ export const E2EE_ERRORS = {
       'Bu sohbet şifreli değil; şifreli mesaj gönderilemez.',
       'E2EE_NOT_ENCRYPTED',
     ),
+  groupNotFound: () =>
+    e2eeError(HttpStatus.NOT_FOUND, 'Bu sohbetin şifreli grubu yok.', 'E2EE_GROUP_NOT_FOUND'),
+  epochConflict: (currentEpoch: number) =>
+    new HttpException(
+      {
+        message: 'Grup başka bir değişiklikle ilerledi, güncelleyip yeniden dene.',
+        error: 'E2EE_EPOCH_CONFLICT',
+        currentEpoch,
+      },
+      HttpStatus.CONFLICT,
+    ),
+  groupStale: () =>
+    e2eeError(
+      HttpStatus.CONFLICT,
+      'Sohbetin şifresi yenilendi, mesaj yeniden gönderilmeli.',
+      'E2EE_GROUP_STALE',
+    ),
+  rebuildNotAllowed: () =>
+    e2eeError(
+      HttpStatus.CONFLICT,
+      'Sohbetin şifresi şu an yenilenemez.',
+      'E2EE_REBUILD_NOT_ALLOWED',
+    ),
+  rebuildLimit: () =>
+    e2eeError(
+      HttpStatus.TOO_MANY_REQUESTS,
+      'Şifre çok sık yenilendi, daha sonra tekrar dene.',
+      'E2EE_REBUILD_LIMIT',
+    ),
   invalidPayload: (message: string) =>
     e2eeError(HttpStatus.BAD_REQUEST, message, 'E2EE_INVALID_PAYLOAD'),
 };

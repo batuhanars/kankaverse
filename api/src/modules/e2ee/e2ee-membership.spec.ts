@@ -12,6 +12,7 @@ function setup(opts: { group?: boolean; eligible?: boolean } = {}) {
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     e2eeWelcome: { deleteMany: jest.fn().mockReturnValue('deleteWelcomes') },
+    e2eeJoinRequest: { deleteMany: jest.fn().mockReturnValue('deleteJoins') },
   };
   const calls: string[] = [];
   const flag = { isEligible: jest.fn().mockReturnValue(eligible) };
@@ -79,7 +80,10 @@ describe('E2eeMembershipService.departureOps (§2.1, §2.4)', () => {
     const { svc, prisma } = setup({ group: true });
     const ops = await svc.departureOps('g1', 'u2');
 
-    expect(ops).toEqual(['upsertFormer', 'deleteWelcomes']);
+    expect(ops).toEqual(['upsertFormer', 'deleteWelcomes', 'deleteJoins']);
+    expect(prisma.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
+      where: { channelId: 'g1', deviceId: { in: ['d1', 'd2'] } },
+    });
     expect(prisma.e2eeFormerMember.upsert).toHaveBeenCalledWith({
       where: { channelId_userId: { channelId: 'g1', userId: 'u2' } },
       create: { channelId: 'g1', userId: 'u2' },
@@ -99,6 +103,7 @@ describe('E2eeMembershipService.departureOps (§2.1, §2.4)', () => {
     await expect(svc.departureOps('g1', 'u2')).resolves.toEqual([]);
     expect(prisma.e2eeFormerMember.upsert).not.toHaveBeenCalled();
     expect(prisma.e2eeWelcome.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.e2eeJoinRequest.deleteMany).not.toHaveBeenCalled();
   });
 });
 

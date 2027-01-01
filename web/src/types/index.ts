@@ -481,6 +481,8 @@ export interface MessageDto {
   // C29 — YALNIZ yerel (sunucudan gelmez): geçici mesajın durumu ve hata metni.
   localStatus?: 'sending' | 'failed'
   localError?: string
+  // E9 — YALNIZ yerel: 'sending' iken neyin beklendiğini söyleyen satır.
+  localWait?: string
   // E1 — şifreli DM mesajı: sunucu yalnız şifreliyse `encrypted:true` + ciphertext + senderDeviceId verir
   // (content ''). Düz metin istemcide çözülüp `content`'e yazılır; `ciphertext` ekran durumunda tutulmaz.
   encrypted?: boolean

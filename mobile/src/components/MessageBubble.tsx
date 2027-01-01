@@ -273,6 +273,16 @@ export function MessageBubble({
         </Pressable>
         </GestureDetector>
 
+        {/* E9: sifre hazirlaniyor / karsi taraf bekleniyor. "Sil" beklemeyi iptal eder. */}
+        {message.localStatus === 'sending' && !!message.localWait && (
+          <View style={styles.failedRow} accessibilityLiveRegion="polite">
+            <Text style={styles.waitText}>{message.localWait}</Text>
+            <Pressable onPress={onDiscard} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.waitAction}>{t('message.local.discard')}</Text>
+            </Pressable>
+          </View>
+        )}
+
         {message.localStatus === 'failed' && (
           <View style={styles.failedRow} accessibilityRole="alert">
             <Text style={styles.failedText}>
@@ -385,6 +395,16 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 8,
     marginTop: 2,
+  },
+  waitText: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSize.xs,
+    flexShrink: 1,
+  },
+  waitAction: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSize.xs,
+    fontWeight: '700',
   },
   failedText: {
     color: theme.colors.danger,

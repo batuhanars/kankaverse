@@ -39,7 +39,7 @@ export class E2eeMembershipService {
   /**
    * Ayrılma/çıkarma transaction'ına katılan işlemler (grup yoksa boş): eski-üye kaydı (upsert; tekrar
    * ayrılmada `leftAt` güncellenir) + o kullanıcının cihazlarına bu kanal için BEKLEYEN Welcome'lar silinir
-   * (yoksa çıkarılan cihaz daha önce kuyruğa girmiş Welcome ile gruba katılabilir).
+   * (yoksa çıkarılan cihaz daha önce kuyruğa girmiş Welcome ile gruba katılabilir). E9: katılma istekleri de.
    */
   async departureOps(channelId: string, userId: string): Promise<Prisma.PrismaPromise<unknown>[]> {
     if (!(await this.hasGroup(channelId))) return [];
@@ -56,13 +56,18 @@ export class E2eeMembershipService {
       this.prisma.e2eeWelcome.deleteMany({
         where: { channelId, deliveredAt: null, targetDeviceId: { in: devices.map((d) => d.id) } },
       }),
+      this.prisma.e2eeJoinRequest.deleteMany({
+        where: { channelId, deviceId: { in: devices.map((d) => d.id) } },
+      }),
     ];
   }
 
-  /** Commit sonrası (ekleme): kanal odasına `e2ee:devices-changed` (çevrimiçi üye eksik cihazları ekler). */
+  /** Commit sonrası (ekleme): odaya ve üyelere `e2ee:devices-changed` (çevrimiçi üye eksik cihazları ekler). */
   async afterAdd(channelId: string, userId: string): Promise<void> {
     try {
-      if (await this.hasGroup(channelId)) this.notify.deviceChangedInChannel(channelId, userId);
+      if (await this.hasGroup(channelId)) {
+        await this.notify.deviceChangedInChannel(channelId, userId);
+      }
     } catch (err) {
       this.logger.error(`üye ekleme yayını başarısız (kanal ${channelId})`, err);
     }
@@ -86,7 +91,7 @@ export class E2eeMembershipService {
         data: [{ channelId, userId }],
         skipDuplicates: true,
       });
-      this.notify.deviceChangedInChannel(channelId, userId);
+      await this.notify.deviceChangedInChannel(channelId, userId);
     } catch (err) {
       this.logger.error(`üye çıkarma yayını başarısız (kanal ${channelId})`, err);
     }
