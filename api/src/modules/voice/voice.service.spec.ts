@@ -208,6 +208,7 @@ describe('VoiceService.mintToken', () => {
       canPublishScreen: false,
       e2ee: false,
       e2eeEpoch: null,
+      e2eeGeneration: null,
     });
     expect(mockAddGrant).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -323,7 +324,7 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
     '%s + grup var + istemci yetenek bildirmedi → 426, token/presence/VoiceSession YOK',
     async (type) => {
       dmChannel(type);
-      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
 
       const svc = makeService(e2eeConfig());
       await expect(svc.mintToken(USER_ID, CHANNEL_ID)).rejects.toMatchObject({
@@ -340,16 +341,17 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
 
   it("grup var + callE2ee=true → e2ee=true, e2eeEpoch sunucunun epoch'u", async () => {
     dmChannel();
-    prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+    prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
 
     const res = await makeService(e2eeConfig()).mintToken(USER_ID, CHANNEL_ID, true);
 
     expect(prismaMock.e2eeGroup.findUnique).toHaveBeenCalledWith({
       where: { channelId: CHANNEL_ID },
-      select: { epoch: true },
+      select: { epoch: true, generation: true },
     });
     expect(res.e2ee).toBe(true);
     expect(res.e2eeEpoch).toBe(7);
+    expect(res.e2eeGeneration).toBe(2);
     expect(res.token).toBe('jwt-token');
   });
 
@@ -360,6 +362,7 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
 
     expect(res.e2ee).toBe(false);
     expect(res.e2eeEpoch).toBeNull();
+    expect(res.e2eeGeneration).toBeNull();
   });
 
   it('ortam ses kanalı → her zaman şifresiz, grup sorgulanmaz', async () => {
@@ -380,7 +383,7 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
 
     it('kanalın tüm üyeleri listede → şifreli', async () => {
       dmChannel();
-      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
       prismaMock.channelMember.findMany.mockResolvedValue([
         { userId: USER_ID },
         { userId: 'other-1' },
@@ -401,7 +404,7 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
 
     it('bir üye listede değil → şifresiz, yetenek bildirmeyen eski istemci de girer (426 yok)', async () => {
       dmChannel();
-      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
       prismaMock.channelMember.findMany.mockResolvedValue([
         { userId: USER_ID },
         { userId: 'other-1' },
@@ -411,11 +414,12 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
 
       expect(res.e2ee).toBe(false);
       expect(res.e2eeEpoch).toBeNull();
+      expect(res.e2eeGeneration).toBeNull();
     });
 
     it('karar arayana değil kanala bağlı: listede olmayan üye de şifreli aramaya şifreli girer', async () => {
       dmChannel();
-      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
       prismaMock.channelMember.findMany.mockResolvedValue([
         { userId: USER_ID },
         { userId: 'other-1' },
@@ -439,7 +443,7 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
 
     it('liste boş → üyeler sorgulanmaz (bugünkü davranış)', async () => {
       dmChannel();
-      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+      prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
 
       const res = await makeService(e2eeConfig()).mintToken(USER_ID, CHANNEL_ID, true);
 
@@ -453,12 +457,13 @@ describe('VoiceService.mintToken — E8 şifreli arama', () => {
     ['E2EE_ENABLED kapalı', { e2eeEnabled: false }],
   ])('%s → bugünkü gibi şifresiz, grup olsa da 426 yok (geri alma yolu)', async (_n, overrides) => {
     dmChannel();
-    prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7 });
+    prismaMock.e2eeGroup.findUnique.mockResolvedValue({ epoch: 7, generation: 2 });
 
     const res = await makeService(e2eeConfig(overrides)).mintToken(USER_ID, CHANNEL_ID);
 
     expect(res.e2ee).toBe(false);
     expect(res.e2eeEpoch).toBeNull();
+    expect(res.e2eeGeneration).toBeNull();
     expect(prismaMock.e2eeGroup.findUnique).not.toHaveBeenCalled();
   });
 });

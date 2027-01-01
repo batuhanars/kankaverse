@@ -5,6 +5,7 @@ function setup() {
     session: { findUnique: jest.fn() },
     e2eeDevice: { updateMany: jest.fn().mockReturnValue('UPD'), findMany: jest.fn() },
     e2eeKeyPackage: { deleteMany: jest.fn().mockReturnValue('DEL') },
+    e2eeJoinRequest: { deleteMany: jest.fn().mockReturnValue('JOIN') },
   };
   const notify = { devicesChanged: jest.fn().mockResolvedValue(undefined) };
   return { prisma, notify, svc: new E2eeRevocationService(prisma as never, notify as never) };
@@ -14,7 +15,10 @@ describe('E2eeRevocationService (§2.6, R7)', () => {
   it('families kapsamı: önce KeyPackage silme sonra cihaz revokedAt (revokedAt:null koşullu)', async () => {
     const { prisma, svc } = setup();
     const ops = await svc.revokeOps({ families: ['f1', 'f2'] });
-    expect(ops).toEqual(['DEL', 'UPD']);
+    expect(ops).toEqual(['DEL', 'JOIN', 'UPD']);
+    expect(prisma.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
+      where: { device: { tokenFamily: { in: ['f1', 'f2'] } } },
+    });
     expect(prisma.e2eeKeyPackage.deleteMany).toHaveBeenCalledWith({
       where: { device: { tokenFamily: { in: ['f1', 'f2'] } } },
     });
@@ -86,9 +90,13 @@ describe('E2eeRevocationService (§2.6, R7)', () => {
   it('revokeUserDevicesInTx (temizlik işi): etkileşimli transaction istemcisinde paket sil + cihaz iptal', async () => {
     const tx = {
       e2eeKeyPackage: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
+      e2eeJoinRequest: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
       e2eeDevice: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     await revokeUserDevicesInTx(tx as never, 'u1');
+    expect(tx.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
+      where: { device: { userId: 'u1' } },
+    });
     expect(tx.e2eeKeyPackage.deleteMany).toHaveBeenCalledWith({
       where: { device: { userId: 'u1' } },
     });

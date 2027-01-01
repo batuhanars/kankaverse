@@ -15,6 +15,7 @@ import { E2eeNotifyService } from './e2ee-notify.service';
 import { E2eeParkedJob } from './e2ee-parked.job';
 import { E2eeParkedService } from './e2ee-parked.service';
 import { E2eeRebindService } from './e2ee-rebind.service';
+import { E2eeRebuildService } from './e2ee-rebuild.service';
 import { E2eeRevocationService } from './e2ee-revocation.service';
 import { E2eeController } from './e2ee.controller';
 import { UserThrottlerGuard } from './user-throttler.guard';
@@ -41,6 +42,7 @@ import { UserThrottlerGuard } from './user-throttler.guard';
     E2eeParkedService,
     E2eeParkedJob,
     E2eeNeedsSyncService,
+    E2eeRebuildService,
   ],
   exports: [E2eeMessageService, E2eeRevocationService, E2eeMembershipService],
 })

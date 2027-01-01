@@ -11,6 +11,7 @@ import { ChannelsService } from './channels.service';
 const prismaMock = {
   // C77 §1: soft-delete aynı işlemde bekleyen Welcome'ları da siler
   e2eeWelcome: { deleteMany: jest.fn() },
+  e2eeJoinRequest: { deleteMany: jest.fn() },
   $transaction: jest.fn(),
   channel: {
     aggregate: jest.fn(),
@@ -510,6 +511,9 @@ describe('ChannelsService.remove', () => {
     );
     expect(prismaMock.e2eeWelcome.deleteMany).toHaveBeenCalledWith({
       where: { channelId: CHANNEL_ID, deliveredAt: null },
+    });
+    expect(prismaMock.e2eeJoinRequest.deleteMany).toHaveBeenCalledWith({
+      where: { channelId: CHANNEL_ID },
     });
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(result).toBeNull();

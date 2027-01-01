@@ -184,7 +184,7 @@ export class VoiceService {
 
     // E8 §3.2 (R7) — şifreli DM'de arama da şifreli. Kapı token basılmadan ve TÜM yan etkilerden (presence
     // yayını, VoiceSession) ÖNCE: yeteneğini bildirmeyen istemci odaya hiç girmez, arama şifresize düşmez.
-    const e2eeEpoch = await this.resolveCallE2ee(channel.type, channelId, callE2ee);
+    const call = await this.resolveCallE2ee(channel.type, channelId, callE2ee);
 
     // Sprint C4 — video/ekran kaynak kararı (T&S, R7). BUILD-DARK: bayraklar false → [].
     // R17 §2 — paylaşılan hesap: resolveCanPublishSources (unmuteParticipant de AYNI metodu çağırır).
@@ -266,26 +266,28 @@ export class VoiceService {
       canPublishCamera: canPublishSources.includes(TrackSource.CAMERA),
       canPublishScreen: canPublishSources.includes(TrackSource.SCREEN_SHARE),
       // E8 §3.3 — istemci kendi MLS grubunu `e2eeEpoch` ile karşılaştırır, anahtarı türetip öyle bağlanır.
-      e2ee: e2eeEpoch !== null,
-      e2eeEpoch,
+      e2ee: call !== null,
+      e2eeEpoch: call?.epoch ?? null,
+      // E9: yeniden kurulan grupta epoch baştan sayılır; anahtar nesil + epoch ile eşlenir.
+      e2eeGeneration: call?.generation ?? null,
     };
   }
 
   /**
    * E8 §3.2 (R7) — arama şifreli mi. Şifreli = bayrak açık + DM/grup DM + kanalda MLS grubu var.
    * Şifreliyse istemcinin `callE2ee` bildirmesi ŞART; yoksa 426 (eski sürüm). Dönüş: grubun sunucuda kabul
-   * edilmiş epoch'u (şifreli) ya da null (şifresiz: ortam kanalı, bayrak kapalı, grubu olmayan DM, izin listesi
+   * edilmiş epoch'u ve nesli (şifreli) ya da null (şifresiz: ortam kanalı, bayrak kapalı, grubu olmayan DM, izin listesi
    * doluyken listede olmayan üyesi olan kanal).
    */
   private async resolveCallE2ee(
     type: string,
     channelId: string,
     callE2ee: boolean,
-  ): Promise<number | null> {
+  ): Promise<{ epoch: number; generation: number } | null> {
     if (!this.e2eeFlag.calls || (type !== 'DM' && type !== 'GROUP_DM')) return null;
     const group = await this.prisma.e2eeGroup.findUnique({
       where: { channelId },
-      select: { epoch: true },
+      select: { epoch: true, generation: true },
     });
     if (!group) return null;
     // İlk aşama izin listesi (E2EE_CALLS_USER_IDS): listede olmayan üyesi olan kanalda arama bugünkü gibi şifresiz.
@@ -305,7 +307,7 @@ export class VoiceService {
         426,
       );
     }
-    return group.epoch;
+    return group;
   }
 
   /** R11 — bu kanalda kullanıcı için kalıcı (server) mute kaydı var mı. mintToken bunu zorlar. */

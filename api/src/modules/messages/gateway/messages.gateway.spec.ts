@@ -29,6 +29,7 @@ const prismaMock = {
   // M5a §4 — voice:group_call_ring: çağıran↔hedef doğrudan blok sorgusu
   userBlock: { findFirst: jest.fn() },
   e2eeHandshake: { findMany: jest.fn() },
+  e2eeGroup: { findUnique: jest.fn() },
 };
 
 const jwtMock = { verify: jest.fn() };
@@ -819,9 +820,28 @@ describe('MessagesGateway.notifyDmActivity — push (M3 §2.6)', () => {
         await gateway.notifyDmActivity(DM_CHANNEL_ID, encDto());
         expect(prismaMock.e2eeHandshake.findMany).toHaveBeenCalledTimes(1);
         const arg = prismaMock.e2eeHandshake.findMany.mock.calls[0][0];
-        expect(arg.where).toEqual({ channelId: DM_CHANNEL_ID });
+        expect(arg.where).toEqual({ channelId: DM_CHANNEL_ID, generation: 1 });
         expect(arg.orderBy).toEqual({ epoch: 'desc' });
         expect(arg.take).toBe(2);
+      });
+
+      it('E9: yalnız güncel neslin commit leri sorulur', async () => {
+        setup(true);
+        prismaMock.e2eeGroup.findUnique.mockResolvedValueOnce({ generation: 3 });
+        prismaMock.e2eeHandshake.findMany.mockResolvedValue([]);
+        await gateway.notifyDmActivity(DM_CHANNEL_ID, encDto());
+        expect(prismaMock.e2eeHandshake.findMany.mock.calls[0][0].where).toEqual({
+          channelId: DM_CHANNEL_ID,
+          generation: 3,
+        });
+      });
+
+      it('E9: grup sorgusu patlarsa bildirim yine gider (commits yok)', async () => {
+        setup(true);
+        prismaMock.e2eeGroup.findUnique.mockRejectedValueOnce(new Error('db'));
+        await gateway.notifyDmActivity(DM_CHANNEL_ID, encDto());
+        expect(pushSendToUsersMock).toHaveBeenCalledTimes(1);
+        expect('commits' in sentE2ee()).toBe(false);
       });
 
       it('commit yoksa commits alanı yok', async () => {

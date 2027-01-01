@@ -53,6 +53,7 @@ function setup() {
       findUnique: jest.fn(),
     },
     e2eeWelcome: { deleteMany: jest.fn() },
+    e2eeJoinRequest: { deleteMany: jest.fn() },
     $transaction: jest.fn().mockResolvedValue([]),
   };
   const realtime = { emitToUser: jest.fn(), emitToUsers: jest.fn() };

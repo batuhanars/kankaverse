@@ -39,7 +39,7 @@ export class E2eeMembershipService {
   /**
    * Ayrılma/çıkarma transaction'ına katılan işlemler (grup yoksa boş): eski-üye kaydı (upsert; tekrar
    * ayrılmada `leftAt` güncellenir) + o kullanıcının cihazlarına bu kanal için BEKLEYEN Welcome'lar silinir
-   * (yoksa çıkarılan cihaz daha önce kuyruğa girmiş Welcome ile gruba katılabilir).
+   * (yoksa çıkarılan cihaz daha önce kuyruğa girmiş Welcome ile gruba katılabilir). E9: katılma istekleri de.
    */
   async departureOps(channelId: string, userId: string): Promise<Prisma.PrismaPromise<unknown>[]> {
     if (!(await this.hasGroup(channelId))) return [];
@@ -55,6 +55,9 @@ export class E2eeMembershipService {
       }),
       this.prisma.e2eeWelcome.deleteMany({
         where: { channelId, deliveredAt: null, targetDeviceId: { in: devices.map((d) => d.id) } },
+      }),
+      this.prisma.e2eeJoinRequest.deleteMany({
+        where: { channelId, deviceId: { in: devices.map((d) => d.id) } },
       }),
     ];
   }

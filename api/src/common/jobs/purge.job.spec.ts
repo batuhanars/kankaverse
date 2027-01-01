@@ -18,6 +18,7 @@ const prismaMock = {
   streamAnnounceOptIn: { deleteMany: jest.fn() },
   e2eeDevice: { updateMany: jest.fn() },
   e2eeKeyPackage: { deleteMany: jest.fn() },
+  e2eeJoinRequest: { deleteMany: jest.fn() },
   e2eeBackup: { deleteMany: jest.fn() },
   e2eeIdentity: { deleteMany: jest.fn() },
   e2eeBackupSnapshot: { findMany: jest.fn(), deleteMany: jest.fn() },
@@ -52,6 +53,7 @@ function resetMocks() {
   prismaMock.streamAnnounceOptIn.deleteMany.mockResolvedValue({ count: 0 });
   prismaMock.e2eeDevice.updateMany.mockResolvedValue({ count: 0 });
   prismaMock.e2eeKeyPackage.deleteMany.mockResolvedValue({ count: 0 });
+  prismaMock.e2eeJoinRequest.deleteMany.mockResolvedValue({ count: 0 });
   prismaMock.e2eeBackup.deleteMany.mockResolvedValue({ count: 0 });
   prismaMock.e2eeIdentity.deleteMany.mockResolvedValue({ count: 0 });
   prismaMock.e2eeBackupSnapshot.findMany.mockResolvedValue([]);

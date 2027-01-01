@@ -135,3 +135,15 @@ Ek: `tsc`, jest (DB'li spec'ler dahil), vitest, web build, mobile typecheck + es
 - **Arka planda çıkarma da yapılır** (§3'teki "yalnız ekleme" yerine, olağan sıra: önce çıkar, sonra ekle). Yeniden kurulumda çoğunlukla iptal edilmiş eski cihaz da vardır; atlanırsa sohbet kilitli kalır.
 - **Rastgele bekleme:** `devices-changed` alan cihaz kilit dışında 0-3 sn bekler, sonra durumu tazeleyip eşitler. `commit` olayı beklemez.
 - Canlı soket yolu: `e2ee:commit`, `e2ee:devices-changed`, Welcome sonrası ve açılış eşitlemesi aynı 4 epoch sınırını kullanır (`syncGuarded`). Sınırsız yol yalnız geçmiş okunduktan sonradır (`syncReadChannel`); açık sohbette olay motora geçmişi de verir; aramada anahtar bellekteki kopyadan türetilir.
+
+## §11 Rev.2 (2027-01-01, Adım 2 api kararları)
+- 🔴 **Nesil karışması kapatılır (§4'te yoktu).** Yeni grupta epoch 1'e döner; eski nesildeki bir cihazın aynı sayılı commit'i yeni gruba kabul edilirse grup yeniden kilitlenir. Sunucu, MLS iletisinin **düz metin başlığındaki** `group_id`'yi okur (sürüm, tür, `group_id`; şifreli bölüme dokunmaz). `generation > 1` iken commit'in `group_id`'si güncel gruptan farklıysa 409 `E2EE_EPOCH_CONFLICT`, mesaj ve düzenlemede 409 `E2EE_GROUP_STALE`. İstemci alanı gerekmez, eski sürüm de korunur. `generation = 1` iken davranış bugünkü gibidir.
+- `postCommit` koşullu UPDATE'i `groupId` ile de sınırlanır (okuma ile yazma arasındaki yeniden kurmaya karşı).
+- **Bayrak kanala bağlıdır:** liste doluysa kanalın TÜM üyeleri listede olmalı (E8 arama listesiyle aynı kural). Kanal durumu `generation` ve `rebuild` (bu kanalda izinli mi) döner. Kapalıyken iki yeni uç 409 `E2EE_REBUILD_NOT_ALLOWED`.
+- **Katılma isteği:** cevap `{ generation, waitMs }` (süreyi sunucu sayar, cihaz saati karışmaz). 10 dk'dan genç istek tekrarlanınca süre baştan başlamaz ve yeniden yayın yapılmaz. Yeniden kurma epoch çakışmasıyla reddedilirse istek silinir, 20 sn baştan sayılır. Cihaza Welcome yazılınca ve üye ayrılınca istek silinir.
+- **`E2eeGroup.createdAt` değişmez** (sohbetteki şifreleme ayracının zamanı), `createdById` yeni kuran olur.
+- **Nesle göre süzülenler:** `needs-sync`, `commits` (varsayılan güncel), push'a eklenen commit'ler (C66). Arama token cevabına `e2eeGeneration` eklenir.
+- Sınırlar denetim kaydından sayılır, yalnız başarılı kurulum sayılır; kanal sınırı grup satırı kilitliyken denetlenir.
+- **Bilinen sınır:** eski grubun Welcome'ını hiç almamış cihaz, yeniden kurmadan önce ona gönderilen mesajları açamaz (bekleyen Welcome silinir).
+- **Kurucu cihaz üyelik dönemine bağlıdır:** gruptan çıkarılıp geri eklenen kurucu, kuruluş commit'i şimdiki üyeliğinden eskiyse grupta sayılmaz (`needs-sync` ve yeniden kurma kapısı). Aksi halde ne eklenebilir ne yeniden kurabilirdi.
+- **İstemci adımına not:** epoch çakışmasında `currentEpoch` gönderilenle aynı olabilir (nesil değişmiştir); istemci durumu, `groupId` dahil, baştan okur. Welcome'a katılırken cihaz kaydından sonra, grup kaydından önce kapanma da bu adımda ele alınır: sunucu Welcome'ı teslim sayarsa cihaz yeniden kuramaz.

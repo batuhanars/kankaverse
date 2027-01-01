@@ -5,13 +5,19 @@ import { RequestUser } from '../../common/types/request-user';
 import { E2eeChannelService } from './e2ee-channel.service';
 import { E2eeDevicesService } from './e2ee-devices.service';
 import { E2eeFlagService } from './e2ee-flag.service';
+import {
+  assertEnoughMembersHaveDevice,
+  resolveWelcomeTargets,
+  welcomeRows,
+} from './e2ee-group-write.util';
 import { identitySigView, identityView } from './e2ee-identity.util';
+import { mlsGroupIdOf } from './e2ee-mls-header.util';
 import { E2eeNotifyService } from './e2ee-notify.service';
-import { CreateGroupDto, PostCommitDto, WelcomeItemDto } from './dto/e2ee.dto';
+import { CreateGroupDto, PostCommitDto } from './dto/e2ee.dto';
 import { E2EE_COMMITS_PAGE, E2EE_GROUP_ID_BYTES } from './e2ee.constants';
-import { E2EE_ERRORS, fromB64, toB64 } from './e2ee.util';
+import { bytesEqual, E2EE_ERRORS, fromB64, toB64 } from './e2ee.util';
 
-/** MLS grubunun sunucu tarafı: yalnız sıra (epoch) ve opak yükler. İçerik/MLS ayrıştırma YOK. */
+/** MLS grubunun sunucu tarafı: sıra (epoch) ve opak yükler. E9: yalnız düz metin başlıktaki group_id okunur. */
 @Injectable()
 export class E2eeGroupsService {
   constructor(
@@ -53,6 +59,8 @@ export class E2eeGroupsService {
       epoch: group?.epoch ?? null,
       groupId: group ? toB64(group.groupId) : null,
       createdAt: group ? group.createdAt.toISOString() : null,
+      generation: group?.generation ?? null,
+      rebuild: group !== null && this.flag.rebuildAllowedFor(memberIds),
       members: encryptable
         ? memberIds.map((id) => ({
             userId: id,
@@ -107,8 +115,8 @@ export class E2eeGroupsService {
     if (groupId.length !== E2EE_GROUP_ID_BYTES) {
       throw E2EE_ERRORS.invalidPayload('Grup kimliği 32 bayt olmalı.');
     }
-    await this.assertEnoughMembersHaveDevice(memberIds);
-    const targets = await this.resolveWelcomeTargets(dto.welcomes, memberIds, device.id);
+    await assertEnoughMembersHaveDevice(this.prisma, memberIds);
+    const targets = await resolveWelcomeTargets(this.prisma, dto.welcomes, memberIds, device.id);
     if ((await this.prisma.e2eeGroup.count({ where: { channelId } })) > 0) throw this.groupExists();
 
     try {
@@ -119,7 +127,7 @@ export class E2eeGroupsService {
         await tx.e2eeHandshake.create({
           data: { channelId, epoch: 0, senderDeviceId: device.id, commit: fromB64(dto.commit) },
         });
-        await tx.e2eeWelcome.createMany({ data: this.welcomeRows(channelId, 1, dto.welcomes) });
+        await tx.e2eeWelcome.createMany({ data: welcomeRows(channelId, 1, 1, dto.welcomes) });
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -139,25 +147,41 @@ export class E2eeGroupsService {
     const memberIds = await this.channels.requireDmMembers(user.id, channelId);
     const device = await this.devices.requireActiveDevice(user);
     const welcomes = dto.welcomes ?? [];
-    const targets = await this.resolveWelcomeTargets(welcomes, memberIds, device.id);
+    const targets = await resolveWelcomeTargets(this.prisma, welcomes, memberIds, device.id);
+    const group = await this.prisma.e2eeGroup.findUnique({ where: { channelId } });
+    if (!group) throw E2EE_ERRORS.groupNotFound();
+    const { groupId, generation } = group;
+    // Yeniden kurulan grupta epoch baştan sayılır: eski grubun aynı sayılı commit'i yenisini kilitlerdi.
+    if (generation > 1) {
+      const sent = mlsGroupIdOf(fromB64(dto.commit));
+      if (!sent || !bytesEqual(sent, groupId)) throw E2EE_ERRORS.epochConflict(group.epoch);
+    }
 
     const accepted = await this.prisma.$transaction(async (tx) => {
+      // `groupId` koşulda: okuma ile yazma arasında yeniden kurulduysa 0 satır.
       const res = await tx.e2eeGroup.updateMany({
-        where: { channelId, epoch: dto.epoch },
+        where: { channelId, groupId, epoch: dto.epoch },
         data: { epoch: { increment: 1 } },
       });
       if (res.count === 0) return false;
       await tx.e2eeHandshake.create({
         data: {
           channelId,
+          generation,
           epoch: dto.epoch,
           senderDeviceId: device.id,
           commit: fromB64(dto.commit),
         },
       });
       await tx.e2eeWelcome.createMany({
-        data: this.welcomeRows(channelId, dto.epoch + 1, welcomes),
+        data: welcomeRows(channelId, dto.epoch + 1, generation, welcomes),
       });
+      // Gruba alınan cihazın katılma isteği kapanır.
+      if (targets.size > 0) {
+        await tx.e2eeJoinRequest.deleteMany({
+          where: { channelId, deviceId: { in: [...targets.keys()] } },
+        });
+      }
       return true;
     });
     if (!accepted) throw await this.epochConflict(channelId);
@@ -167,16 +191,24 @@ export class E2eeGroupsService {
     return { epoch: dto.epoch + 1 };
   }
 
-  /** Epoch sırasıyla en çok 100; `since` dahil (cihazın bulunduğu epoch'tan itibaren). */
-  async listCommits(userId: string, channelId: string, since: number) {
+  /**
+   * Epoch sırasıyla en çok 100; `since` dahil (cihazın bulunduğu epoch'tan itibaren). `generation` verilmezse
+   * güncel nesil; geride kalan cihaz eski neslini isteyerek eski mesajını çözer.
+   */
+  async listCommits(userId: string, channelId: string, since: number, generation?: number) {
     await this.channels.access(userId, channelId);
+    const wanted =
+      generation ??
+      (await this.prisma.e2eeGroup.findUnique({ where: { channelId } }))?.generation ??
+      1;
     const rows = await this.prisma.e2eeHandshake.findMany({
-      where: { channelId, epoch: { gte: since } },
+      where: { channelId, generation: wanted, epoch: { gte: since } },
       orderBy: { epoch: 'asc' },
       take: E2EE_COMMITS_PAGE,
     });
     return rows.map((r) => ({
       epoch: r.epoch,
+      generation: r.generation,
       commit: toB64(r.commit),
       senderDeviceId: r.senderDeviceId,
       createdAt: r.createdAt.toISOString(),
@@ -198,6 +230,7 @@ export class E2eeGroupsService {
         id: w.id,
         channelId: w.channelId,
         epoch: w.epoch,
+        generation: w.generation,
         welcome: toB64(w.welcome),
       }));
   }
@@ -226,49 +259,6 @@ export class E2eeGroupsService {
     return null;
   }
 
-  private welcomeRows(channelId: string, epoch: number, welcomes: WelcomeItemDto[]) {
-    return welcomes.map((w) => ({
-      channelId,
-      epoch,
-      targetDeviceId: w.deviceId,
-      welcome: fromB64(w.welcome),
-    }));
-  }
-
-  /** Welcome hedefleri: tekrarsız, ETKİN, kanal üyelerine ait ve gönderenin kendisi değil. deviceId → userId. */
-  private async resolveWelcomeTargets(
-    welcomes: WelcomeItemDto[],
-    memberIds: string[],
-    senderDeviceId: string,
-  ): Promise<Map<string, string>> {
-    const ids = welcomes.map((w) => w.deviceId);
-    const devices = await this.prisma.e2eeDevice.findMany({
-      where: { id: { in: ids }, revokedAt: null, userId: { in: memberIds } },
-      select: { id: true, userId: true },
-    });
-    if (new Set(ids).size !== ids.length || devices.length !== ids.length) {
-      throw E2EE_ERRORS.invalidPayload('Welcome hedefleri geçersiz.');
-    }
-    if (ids.includes(senderDeviceId)) {
-      throw E2EE_ERRORS.invalidPayload('Gönderen cihaza Welcome gönderilemez.');
-    }
-    return new Map(devices.map((d) => [d.id, d.userId]));
-  }
-
-  /**
-   * §2.2 / E2 §0: grup en az İKİ üyenin (gönderen dahil) etkin cihazıyla kurulur. 1-1'de bu "iki üyenin de
-   * cihazı var" demektir (E1 kuralı aynen); grupta cihazsız üye engel DEĞİL, cihaz kaydedince sonradan eklenir.
-   * Gönderenin kendi etkin cihazı çağıran tarafta (`requireActiveDevice`) zaten doğrulanır.
-   */
-  private async assertEnoughMembersHaveDevice(memberIds: string[]): Promise<void> {
-    const active = await this.prisma.e2eeDevice.findMany({
-      where: { userId: { in: memberIds }, revokedAt: null },
-      select: { userId: true },
-      distinct: ['userId'],
-    });
-    if (active.length < 2) throw E2EE_ERRORS.notEligible();
-  }
-
   private groupExists() {
     return new ConflictException({
       message: 'Bu sohbetin şifreli grubu zaten kurulmuş.',
@@ -278,19 +268,6 @@ export class E2eeGroupsService {
 
   private async epochConflict(channelId: string) {
     const group = await this.prisma.e2eeGroup.findUnique({ where: { channelId } });
-    if (!group) {
-      return new HttpException(
-        { message: 'Bu sohbetin şifreli grubu yok.', error: 'E2EE_GROUP_NOT_FOUND' },
-        HttpStatus.NOT_FOUND,
-      );
-    }
-    return new HttpException(
-      {
-        message: 'Grup başka bir değişiklikle ilerledi, güncelleyip yeniden dene.',
-        error: 'E2EE_EPOCH_CONFLICT',
-        currentEpoch: group.epoch,
-      },
-      HttpStatus.CONFLICT,
-    );
+    return group ? E2EE_ERRORS.epochConflict(group.epoch) : E2EE_ERRORS.groupNotFound();
   }
 }

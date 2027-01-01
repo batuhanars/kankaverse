@@ -123,6 +123,21 @@ export class CreateGroupDto {
   welcomes: WelcomeItemDto[];
 }
 
+/** E9 §4.3: ölü grubu yeniden kurma. `expected*` istemcinin gördüğü güncel grup. */
+export class RebuildGroupDto extends CreateGroupDto {
+  @ApiProperty({ description: 'Yerine kurulan grubun MLS group_id’si (base64)' })
+  @IsString()
+  @IsBase64(undefined, B64)
+  @MaxLength(64)
+  expectedGroupId: string;
+
+  @ApiProperty({ description: 'Yerine kurulan grubun epoch’u' })
+  @IsInt()
+  @Min(0)
+  @Max(2_000_000_000)
+  expectedEpoch: number;
+}
+
 export class PostCommitDto {
   @ApiProperty({ description: 'Commit’in uygulandığı epoch' })
   @IsInt()

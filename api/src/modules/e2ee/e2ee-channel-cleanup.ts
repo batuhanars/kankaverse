@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 /**
  * 🔴 R7 — C77 §1: kanal soft-delete kuralı tek yerde. Kanal `deletedAt` alırken o kanalın TESLİM EDİLMEMİŞ
- * Welcome'ları AYNI işlemde silinir. Neden: silinmiş kanalın Welcome'ı sunucuda kalırsa istemci onu işlerken
+ * Welcome'ları (E9: ve katılma istekleri) AYNI işlemde silinir. Neden: silinmiş kanalın Welcome'ı sunucuda kalırsa istemci onu işlerken
  * kanal durumunu ister, 404 alır ve bekleyen diğer Welcome'lar (gerçek sohbetler) işlenemez (2026-11-26 bulgusu).
  * Teslim edilmiş Welcome'lara dokunulmaz (geçmiş kaydı). Sıra önemsiz; ikisi de aynı transaction'da.
  *
@@ -16,6 +16,7 @@ export function channelSoftDeleteOps(
   return [
     db.channel.update({ where: { id: channelId }, data: { deletedAt: new Date() } }),
     db.e2eeWelcome.deleteMany({ where: { channelId, deliveredAt: null } }),
+    db.e2eeJoinRequest.deleteMany({ where: { channelId } }),
   ];
 }
 
